@@ -318,9 +318,15 @@ typedef struct W2rScreen {
     uint32_t icons; /* 1 when command icon art is loaded (in a match) */
     /* V2: the width text takes on the screen, drawn as label with flags (W2R_TEXT_TITLE: headings). */
     float (W2R_CALL *measure)(void *ctx, W2rStr text, uint32_t flags);
+    /* V3: sets the page's look (W2R_LOOK_*) for the frame calls that follow in this draw; it starts at
+       W2R_LOOK_AUTO every draw. Absent on an older core (struct_size < W2R_SCREEN_V3_SIZE). */
+    void (W2R_CALL *set_look)(void *ctx, uint32_t look);
 } W2rScreen;
 #define W2R_SCREEN_V1_SIZE ((uint32_t)offsetof(W2rScreen, measure))
-#define W2R_SCREEN_V2_SIZE ((uint32_t)sizeof(W2rScreen))
+#define W2R_SCREEN_V2_SIZE ((uint32_t)offsetof(W2rScreen, set_look))
+#define W2R_SCREEN_V3_SIZE ((uint32_t)sizeof(W2rScreen))
+#define W2R_LOOK_AUTO 0u  /* the core's choice: race art in the menus and Classic, the dark window in an HD match */
+#define W2R_LOOK_SHELL 1u /* the dark War Table window with its title band, everywhere */
 
 /* ---- overlay drawing (overlay_draw_register; only valid inside its callback) ------------- */
 /* Drawing calls for the map view, in world pixels (tile * 32) like W2rOverlayItem: the host follows
