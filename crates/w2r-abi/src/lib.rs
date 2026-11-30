@@ -452,10 +452,23 @@ pub struct W2rScreen {
     /// the heading font): plugins centre and fit text with it. Present when `struct_size` >=
     /// `W2R_SCREEN_V2_SIZE`.
     pub measure: unsafe extern "C" fn(ctx: *mut c_void, text: W2rStr, flags: u32) -> f32,
+    /// (V3) Sets the page's look (`W2R_LOOK_*`) for the `frame` calls that follow in this draw. The
+    /// look starts at `W2R_LOOK_AUTO` every draw, so call it first. Present when `struct_size` >=
+    /// `W2R_SCREEN_V3_SIZE`; on an older core the page keeps `W2R_LOOK_AUTO`.
+    pub set_look: unsafe extern "C" fn(ctx: *mut c_void, look: u32),
 }
 /// The screen without `measure`.
 pub const W2R_SCREEN_V1_SIZE: u32 = core::mem::offset_of!(W2rScreen, measure) as u32;
-pub const W2R_SCREEN_V2_SIZE: u32 = core::mem::size_of::<W2rScreen>() as u32;
+/// The screen without `set_look`.
+pub const W2R_SCREEN_V2_SIZE: u32 = core::mem::offset_of!(W2rScreen, set_look) as u32;
+pub const W2R_SCREEN_V3_SIZE: u32 = core::mem::size_of::<W2rScreen>() as u32;
+
+/// `W2rScreen.set_look`: how `W2R_FRAME_WINDOW` (the page's window) is drawn.
+/// The core's own choice: the race's art in the menus and in Classic graphics, the dark War Table
+/// window in an HD match, where the race art does not draw.
+pub const W2R_LOOK_AUTO: u32 = 0;
+/// The dark War Table window with its title band everywhere: menus and matches, HD and Classic.
+pub const W2R_LOOK_SHELL: u32 = 1;
 
 // ---- UI (only valid inside on_ui) ----------------------------------------------------------
 #[repr(C)]
@@ -1553,8 +1566,10 @@ mod tests {
         assert_eq!(size_of::<W2rHotkeyDef>(), 40);
         assert_eq!(size_of::<W2rHotkeyInfo>(), 64);
         assert_eq!(size_of::<W2rRemap>(), 16);
-        assert_eq!(size_of::<W2rScreen>(), 76);
+        assert_eq!(size_of::<W2rScreen>(), 80);
         assert_eq!(W2R_SCREEN_V1_SIZE, 72);
+        assert_eq!(W2R_SCREEN_V2_SIZE, 76);
+        assert_eq!(W2R_SCREEN_V3_SIZE, 80);
         assert_eq!(size_of::<W2rOverlayItem>(), 24);
         assert_eq!(W2R_HOST_OVERLAY_SIZE, 108);
         assert_eq!(W2R_HOST_SET_CHOICES_SIZE, 112);

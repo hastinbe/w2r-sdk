@@ -358,6 +358,7 @@ drawing calls below. Rects are in the page's own space, (0, 0) its top left. Col
 | `hit(r)`, `hover(r)` | 1 when the rect was clicked this frame, or is under the mouse |
 | `list_begin`, `list_end` | reserved (no-ops) |
 | `measure(text, flags)` | (V2, `struct_size >= W2R_SCREEN_V2_SIZE`) the width `text` takes as `label` draws it with `flags`, in either look's font |
+| `set_look(look)` | (V3, `struct_size >= W2R_SCREEN_V3_SIZE`) how the window is drawn for the `frame` calls that follow, reset to `W2R_LOOK_AUTO` at the start of every draw: `W2R_LOOK_AUTO` (the race's art in the menus and in Classic, the War Table window in an HD match, where that art does not draw) or `W2R_LOOK_SHELL` (the War Table window and cards everywhere, menus and matches, HD and Classic). On a core without it the page stays on `W2R_LOOK_AUTO`; declare the minimum core in the manifest if the look matters |
 
 `icons` is 1 when command icon art is ready, with the `W2R_SCREEN_CLASSIC` bit while the page is in
 Classic graphics (in a match the graphics the game shows; on the menus the Classic Graphics
