@@ -129,7 +129,7 @@ settings there by declaring them.
 | `struct_size` | at least `W2R_SETTING_DEF_V1_SIZE` (`W2R_E_INVALID` otherwise) |
 | `reserved` | 0 (`W2R_E_INVALID` otherwise) |
 | `kind` | `W2R_SETTING_BOOL` (a checkbox, stored with `settings_set_i64` as 0 or 1), `_INT` (a slider when `min < max`, a read-only row otherwise), `_CHOICE` (a dropdown, stored as the chosen index), `_STRING` (a text box, `settings_set_str`), `_COLOR` (a color picker, stored with `settings_set_str` as six lowercase hex digits, `rrggbb`) or `_ACTION` (a button: pressing it sets the value to 1 and applies the screen at once, so the plugin gets `W2R_EVT_SETTINGS_CHANGED`; it does its action and sets the key back to 0); anything else `W2R_E_INVALID` |
-| `flags` | 0, or any of `W2R_SETTING_HIDDEN` (stored and readable as usual, never shown) and `W2R_SETTING_LIVE` (the screen applies as soon as the setting changes, as for a button; a host without it refuses the flag, so declare again without it); other bits `W2R_E_INVALID` |
+| `flags` | 0, or any of `W2R_SETTING_HIDDEN` (stored and readable as usual, never shown) and `W2R_SETTING_LIVE` (the screen applies as soon as the setting changes, as for a button: on a checkbox, dropdown, choice or slider, with no Apply click; checkboxes and sliders honor it from core 2.125.2; a host without it refuses the flag, so declare again without it); other bits `W2R_E_INVALID` |
 | `key` | the settings-key rule above; declared once per plugin (`W2R_E_CONFLICT` the second time); at most 128 declarations, the same cap as stored keys |
 | `label` | 1 to 64 bytes. Title Case, like the rest of the screen |
 | `description` | at most 256 bytes; may be empty. The hover text. The tooltip's last line names the plugin (its manifest `name`) |
