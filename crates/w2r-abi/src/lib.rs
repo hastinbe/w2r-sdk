@@ -1039,7 +1039,54 @@ pub struct W2rHost {
         token: *mut c_void,
         callback: Option<W2rOverlayDrawFn>,
     ) -> W2rStatus,
+
+    // Appended after `overlay_draw_register`: check `struct_size >= W2R_HOST_CARD_BADGE_SIZE`.
+    /// Replaces the badges this plugin has on the command card: `count` entries (at most
+    /// `W2R_MAX_CARD_BADGES`), each a short label the host draws in the bottom-right corner of one
+    /// button, the way the game draws the button's own key in the top-left. The host knows how the
+    /// game draws a button, so a badge follows the game's fonts, the button's greyed look and the
+    /// Classic and HD layouts. Implicit. docs/abi.md, "Command card badges".
+    pub card_badges_set: unsafe extern "C" fn(
+        token: *mut c_void,
+        badges: *const W2rCardBadge,
+        count: u32,
+    ) -> W2rStatus,
+    /// Reads one of the game's own settings (`Warcraft2.ini`) into `*value_out`: a flag as 0 or 1,
+    /// a number as it is. `W2R_E_NOT_FOUND` for a key the host does not name, `W2R_E_STATE` when the
+    /// game's settings are not available. Implicit.
+    pub game_setting_get:
+        unsafe extern "C" fn(token: *mut c_void, key: W2rStr, value_out: *mut i64) -> W2rStatus,
+    /// Writes one of the game's own settings and saves it, as the game's own Options screen does
+    /// (applied at once where the game applies it at once). Only the keys in
+    /// `W2R_GAME_SETTING_SHOW_BUTTON_HOTKEYS` and the like may be written: `W2R_E_DENIED` for any
+    /// other key the game has, `W2R_E_NOT_FOUND` for a key it does not. Implicit.
+    pub game_setting_set:
+        unsafe extern "C" fn(token: *mut c_void, key: W2rStr, value: i64) -> W2rStatus,
 }
+
+/// `W2rCardBadge`: one label on one command button.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct W2rCardBadge {
+    /// The game's button set index (`CommandSetCurrent`) the button belongs to.
+    pub card: u32,
+    /// The button's icon number, as the game names it: the badge shows only while the button with
+    /// this icon is on the card.
+    pub icon: u32,
+    /// The button's place on the card, 0 to 8: column `slot % 3`, row `slot / 3`.
+    pub slot: u32,
+    /// Text colour, 0xAABBGGRR (the game's byte order). The host dims it with the button.
+    pub rgba: u32,
+    /// The label, UTF-8, at most `W2R_CARD_BADGE_TEXT_MAX` bytes.
+    pub text: W2rStr,
+}
+
+/// At most this many `card_badges_set` entries.
+pub const W2R_MAX_CARD_BADGES: u32 = 512;
+/// The longest `W2rCardBadge.text`.
+pub const W2R_CARD_BADGE_TEXT_MAX: u32 = 16;
+/// `game_setting_set`: the game's Show Button Hotkeys.
+pub const W2R_GAME_SETTING_SHOW_BUTTON_HOTKEYS: &str = "show_button_hotkeys";
 
 /// `screen_open` codes besides 0 (leave the page) and 1 (open Options on the manager's page).
 pub const W2R_SCREEN_CLOSE: i32 = 2;
@@ -1511,7 +1558,10 @@ pub const W2R_HOST_HOTKEY_LABEL_SIZE: u32 =
 pub const W2R_HOST_MAP_PATH_SIZE: u32 =
     (core::mem::offset_of!(W2rHost, create_map_favorite_set) + core::mem::size_of::<usize>()) as u32;
 /// `struct_size` of a host that also has `overlay_draw_register`.
-pub const W2R_HOST_OVERLAY_DRAW_SIZE: u32 = core::mem::size_of::<W2rHost>() as u32;
+pub const W2R_HOST_OVERLAY_DRAW_SIZE: u32 =
+    (core::mem::offset_of!(W2rHost, overlay_draw_register) + core::mem::size_of::<usize>()) as u32;
+/// `struct_size` of a host that also has `card_badges_set`, `game_setting_get` and `game_setting_set`.
+pub const W2R_HOST_CARD_BADGE_SIZE: u32 = core::mem::size_of::<W2rHost>() as u32;
 
 // Mirrors tests/abi_layout.c. Keep both in sync.
 const _: () = {
@@ -1555,9 +1605,11 @@ mod tests {
         assert_eq!(W2R_UI_COLOR_EDIT_SIZE, 36);
         assert_eq!(W2R_UI_COMBO_SIZE, 40);
         assert_eq!(W2R_UI_BUTTON_ROW_SIZE, 44);
-        assert_eq!(size_of::<W2rHost>(), 212);
+        assert_eq!(size_of::<W2rHost>(), 224);
         assert_eq!(W2R_HOST_MAP_PATH_SIZE, 208);
         assert_eq!(W2R_HOST_OVERLAY_DRAW_SIZE, 212);
+        assert_eq!(W2R_HOST_CARD_BADGE_SIZE, 224);
+        assert_eq!(size_of::<W2rCardBadge>(), 24);
         assert_eq!(size_of::<W2rOverlay>(), 48);
         assert_eq!(W2R_OVERLAY_V1_SIZE, 48);
         assert_eq!(W2R_HOST_HOTKEY_SERVICE_SIZE, 180);
@@ -1591,7 +1643,8 @@ mod tests {
         assert_eq!(size_of::<W2rPlugin>(), 40);
         assert_eq!(size_of::<W2rUi>(), 88);
         assert_eq!(W2R_UI_TEXT_EDIT_SIZE, 64);
-        assert_eq!(size_of::<W2rHost>(), 416);
+        assert_eq!(size_of::<W2rHost>(), 440);
+        assert_eq!(size_of::<W2rCardBadge>(), 32);
         assert_eq!(size_of::<W2rOverlay>(), 80);
         assert_eq!(W2R_HOST_MAP_FOLDER_SIZE, 192);
         assert_eq!(size_of::<W2rSettingDef>(), 168);

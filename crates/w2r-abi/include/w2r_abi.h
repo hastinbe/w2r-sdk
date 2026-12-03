@@ -349,6 +349,16 @@ typedef struct W2rOverlay {
 #define W2R_OVERLAY_V1_SIZE ((uint32_t)sizeof(W2rOverlay))
 typedef void (W2R_CALL *W2rOverlayDrawFn)(const W2rOverlay *overlay);
 
+/* ---- command card badges (card_badges_set; docs/abi.md, "Command card badges") ---------- */
+enum { W2R_MAX_CARD_BADGES = 512, W2R_CARD_BADGE_TEXT_MAX = 16 };
+typedef struct W2rCardBadge {
+    uint32_t card;  /* the game's button set index (CommandSetCurrent) */
+    uint32_t icon;  /* the button's icon number: shown only while that button is on the card */
+    uint32_t slot;  /* 0 to 8: column slot % 3, row slot / 3 */
+    uint32_t rgba;  /* 0xAABBGGRR; the host dims it with the button */
+    W2rStr text;    /* UTF-8, at most W2R_CARD_BADGE_TEXT_MAX bytes */
+} W2rCardBadge;
+
 /* ---- declared settings (settings_declare; docs/abi.md, "Declared settings") ------------- */
 enum {
     W2R_SETTING_BOOL = 0,   /* a checkbox; settings_set_i64 with 0 or 1 */
@@ -742,6 +752,17 @@ typedef struct W2rHost {
        plugin's one overlay drawing callback, called every frame of a match or a replay with a
        W2rOverlay; registering again replaces it, NULL removes it. Implicit, like overlay_set. */
     W2rStatus (W2R_CALL *overlay_draw_register)(void *token, W2rOverlayDrawFn callback);
+    /* Appended after overlay_draw_register (struct_size >= W2R_HOST_CARD_BADGE_SIZE). Replaces the
+       plugin's command card badges: `count` W2rCardBadge entries (at most W2R_MAX_CARD_BADGES), each a
+       short label the host draws in the bottom-right corner of one button. Implicit. */
+    W2rStatus (W2R_CALL *card_badges_set)(void *token, const W2rCardBadge *badges, uint32_t count);
+    /* Reads one of the game's own settings into *value_out (a flag as 0 or 1). W2R_E_NOT_FOUND for a
+       key the host does not name, W2R_E_STATE when the game's settings are not available. Implicit. */
+    W2rStatus (W2R_CALL *game_setting_get)(void *token, W2rStr key, int64_t *value_out);
+    /* Writes one of the game's own settings and saves it, as its Options screen does. Only
+       "show_button_hotkeys" may be written (W2R_E_DENIED for another key the game has, W2R_E_NOT_FOUND
+       for one it does not). Implicit. */
+    W2rStatus (W2R_CALL *game_setting_set)(void *token, W2rStr key, int64_t value);
 } W2rHost;
 
 #define W2R_HOST_CREATE_UI_SIZE (offsetof(W2rHost, create_map_select) + sizeof(void *))
@@ -760,7 +781,8 @@ typedef struct W2rHost {
 #define W2R_HOST_HOTKEY_GET_SIZE (offsetof(W2rHost, hotkey_get) + sizeof(void *))
 #define W2R_HOST_HOTKEY_LABEL_SIZE (offsetof(W2rHost, hotkey_label) + sizeof(void *))
 #define W2R_HOST_MAP_PATH_SIZE (offsetof(W2rHost, create_map_favorite_set) + sizeof(void *))
-#define W2R_HOST_OVERLAY_DRAW_SIZE ((uint32_t)sizeof(W2rHost))
+#define W2R_HOST_OVERLAY_DRAW_SIZE (offsetof(W2rHost, overlay_draw_register) + sizeof(void *))
+#define W2R_HOST_CARD_BADGE_SIZE ((uint32_t)sizeof(W2rHost))
 
 /* ---- plugin table: returned by the plugin ---------------------------------------------- */
 typedef struct W2rPlugin {

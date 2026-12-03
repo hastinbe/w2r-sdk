@@ -219,6 +219,33 @@ before the units of the same frame, so it draws what it collected last. `example
 uses every call once. First user: Buff Icons
 (countdown numbers and see-through health bars).
 
+## Command card badges and game settings
+
+Appended after `overlay_draw_register` (`host->struct_size >= W2R_HOST_CARD_BADGE_SIZE`, core 2.145.0).
+Implicit, no capability: a badge is a label on a button and the setting call can change one setting
+the player can change in Options.
+
+`card_badges_set(token, badges, count)` replaces the plugin's badges on the command card: `count`
+`W2rCardBadge` entries, at most `W2R_MAX_CARD_BADGES` (512), `count` 0 clears them. Each names a
+button by `card` (the game's button set index) and `icon` (the button's icon number), with `slot`
+(0 to 8, column `slot % 3`, row `slot / 3`) as its place, and carries a short UTF-8 `text` (at most
+`W2R_CARD_BADGE_TEXT_MAX`, 16 bytes) and a colour (`r | g << 8 | b << 16 | a << 24`). The host draws
+it in the bottom-right corner of the button, after the game has drawn the card, in a see-through box
+like the one the game draws behind the button's own key in the top-left. The font, the box, the
+spacing and the dimming of a button that cannot be used yet are the game's own, as the host reads them,
+so a plugin does not depend on how a game build lays a button out. A bad entry (text too long or not
+UTF-8, slot above 8) is refused with `W2R_E_INVALID` and nothing changes. A badge shows only while
+a button with its `icon` is on its `card`. Several plugins' badges all show. First user: Hotkeys
+(alternate keys).
+
+`game_setting_get(token, key, value_out)` reads one of the game's own settings (the `Warcraft2.ini`
+keys, such as `show_button_hotkeys`): a flag as 0 or 1, a number as it is. `W2R_E_NOT_FOUND` for a key
+the host does not name, `W2R_E_STATE` when the game's settings are not available.
+`game_setting_set(token, key, value)` writes and saves one, as the game's Options screen does, and
+applies it at once where the game applies it at once. Only `show_button_hotkeys`
+(`W2R_GAME_SETTING_SHOW_BUTTON_HOTKEYS`) may be written for now: `W2R_E_DENIED` for any other key the
+game has. A plugin that only wants its own on/off switch uses `settings_declare` instead.
+
 ## Create screen
 
 Appended after the first release (`host->struct_size >= W2R_HOST_CREATE_UI_SIZE`, `W2R_HOST_CREATE_UI_SIZE` in the header; an older host has a smaller table). Implicit, no capability: the plugin
