@@ -82,7 +82,13 @@ pub fn parse(pud: &[u8]) -> Result<Pud<'_>, ParseFault> {
     }
     let w = u16::from_le_bytes([dim[0], dim[1]]);
     let h = u16::from_le_bytes([dim[2], dim[3]]);
-    let era = u16::from_le_bytes([era[0], era[1]]) & 3;
+    let mut era = u16::from_le_bytes([era[0], era[1]]) & 3;
+    // A swamp map keeps ERA = 2 (wasteland) and says swamp in its ERAX section, which wins when present.
+    if let Some(x) = find_section(pud, b"ERAX") {
+        if x.len() >= 2 {
+            era = u16::from_le_bytes([x[0], x[1]]) & 3;
+        }
+    }
     if w == 0 || h == 0 || w > MAX_DIM || h > MAX_DIM {
         return Err(ParseFault::BadDims);
     }
@@ -172,6 +178,13 @@ pub(crate) mod tests {
         assert!(p.unit.is_empty());
         let big_era = pud(2, 2, 7, 0, &[]);
         assert_eq!(parse(&big_era).unwrap().era, 3, "era is the low two bits");
+    }
+
+    #[test]
+    fn a_swamp_map_is_told_by_its_erax_section() {
+        let mut bytes = pud(2, 2, 2, 0, &[]);
+        bytes.extend(section(b"ERAX", &3u16.to_le_bytes()));
+        assert_eq!(parse(&bytes).unwrap().era, 3);
     }
 
     #[test]
