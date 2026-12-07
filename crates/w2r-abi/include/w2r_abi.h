@@ -94,7 +94,8 @@ enum {
     W2R_EVT_COMMAND = 13,           /* payload W2rEvtCommand; sent to the plugin that registered the command */
     W2R_EVT_HTTP_RESPONSE = 14,      /* payload W2rEvtHttp; sent to the plugin that made the request */
     W2R_EVT_HOTKEY_ACTION = 15, /* payload W2rEvtHotkeyAction; only while a hotkey manager is active */
-    W2R_EVT_KEY_CAPTURED = 16   /* payload W2rEvtKey; the key the manager asked for (key_capture) */
+    W2R_EVT_KEY_CAPTURED = 16,  /* payload W2rEvtKey; the key the manager asked for (key_capture) */
+    W2R_EVT_EXTENSIONS = 17     /* payload W2rEvtExtensions; the map extensions in force for the next match changed */
 };
 
 typedef struct W2rEvent {
@@ -143,6 +144,11 @@ typedef struct W2rEvtGameMode {
     uint32_t struct_size;
     uint32_t flags; /* W2R_GAME_MODE_*: the modes in force for the next match, on every machine */
 } W2rEvtGameMode;
+typedef struct W2rEvtExtensions {
+    uint32_t struct_size;
+    uint32_t count;       /* 0 when no extension is in force */
+    const W2rStr *ids;    /* count manifest ids; valid only during the callback */
+} W2rEvtExtensions;
 
 /* W2R_EVT_MATCH_END: how the match ended for the local player, and the final tallies of everyone
    who played. A host that predates the payload sends NULL, so check it. Player names are empty
@@ -763,6 +769,12 @@ typedef struct W2rHost {
        "show_button_hotkeys" may be written (W2R_E_DENIED for another key the game has, W2R_E_NOT_FOUND
        for one it does not). Implicit. */
     W2rStatus (W2R_CALL *game_setting_set)(void *token, W2rStr key, int64_t value);
+    /* Appended after game_setting_set (struct_size >= W2R_HOST_EXTENSION_SIZE). Sets *active_out to 1
+       when the map extension with this manifest id (at most 64 bytes) is in force for the match that is
+       starting or running, else 0. Same answer on every machine of a networked match; for a recording,
+       the set it was made with. W2R_E_INVALID for a null active_out or an id that is not UTF-8.
+       Implicit. W2R_EVT_EXTENSIONS says when the answer changes. */
+    W2rStatus (W2R_CALL *extension_active)(void *token, W2rStr id, int64_t *active_out);
 } W2rHost;
 
 #define W2R_HOST_CREATE_UI_SIZE (offsetof(W2rHost, create_map_select) + sizeof(void *))
@@ -782,7 +794,8 @@ typedef struct W2rHost {
 #define W2R_HOST_HOTKEY_LABEL_SIZE (offsetof(W2rHost, hotkey_label) + sizeof(void *))
 #define W2R_HOST_MAP_PATH_SIZE (offsetof(W2rHost, create_map_favorite_set) + sizeof(void *))
 #define W2R_HOST_OVERLAY_DRAW_SIZE (offsetof(W2rHost, overlay_draw_register) + sizeof(void *))
-#define W2R_HOST_CARD_BADGE_SIZE ((uint32_t)sizeof(W2rHost))
+#define W2R_HOST_CARD_BADGE_SIZE (offsetof(W2rHost, game_setting_set) + sizeof(void *))
+#define W2R_HOST_EXTENSION_SIZE ((uint32_t)sizeof(W2rHost))
 
 /* ---- plugin table: returned by the plugin ---------------------------------------------- */
 typedef struct W2rPlugin {

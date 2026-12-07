@@ -246,6 +246,23 @@ applies it at once where the game applies it at once. Only `show_button_hotkeys`
 (`W2R_GAME_SETTING_SHOW_BUTTON_HOTKEYS`) may be written for now: `W2R_E_DENIED` for any other key the
 game has. A plugin that only wants its own on/off switch uses `settings_declare` instead.
 
+## Map extensions in force
+
+Appended after `game_setting_set` (`host->struct_size >= W2R_HOST_EXTENSION_SIZE`, ABI 1.7.0). Implicit,
+no capability: it only reads which extensions the match plays with.
+
+`extension_active(token, id, active_out)` sets `*active_out` to 1 when the map extension whose manifest
+`id` this is (at most 64 bytes) is in force for the match that is starting or running, else 0. In a
+networked match the answer is the lobby's, the same on every machine; in a recording it is the set the
+recording was made with; in single player it is the installed conversion's extension. `W2R_E_INVALID`
+for a null `active_out` or an id that is not UTF-8.
+
+`W2R_EVT_EXTENSIONS` (17, `W2rEvtExtensions`: `count` and `ids`, an array of `count` `W2rStr`) is sent
+when that set changes (the host's choice, the host's message arriving, a recording starting or ending, a
+match ending), and once at the start of a match. A plugin whose art or sound work belongs to one
+extension switches it on when its id is in the list and off when it is not. The list is valid only
+during the callback. A plugin loaded late asks with `extension_active` instead of waiting for an event.
+
 ## Create screen
 
 Appended after the first release (`host->struct_size >= W2R_HOST_CREATE_UI_SIZE`, `W2R_HOST_CREATE_UI_SIZE` in the header; an older host has a smaller table). Implicit, no capability: the plugin
@@ -433,6 +450,7 @@ messages per second has the excess dropped before any plugin sees them.
 | `W2R_EVT_SETTINGS_CHANGED` 9 | none | none | the options screen stored new values for this plugin's declared settings (Apply or Save and Exit), once per apply |
 | `W2R_EVT_SHUTDOWN` 10 | none | none | the game is exiting |
 | `W2R_EVT_GAME_MODE` 11 | `W2rEvtGameMode` | none | the lobby's game modes changed (host choice, everyone's settings, or the host's message arrived), a recording is about to play, or playback or a match ended; `flags` bit 0 is Classic Balance, bit 2 is A* pathing, bit 1 says it is for a recording being played (replay, live watch), which is not a networked game (sent at every recording's start, with the recorded modes, and again without it when playback ends). Hosts only turn a mode on when every player has the mod and the plugin that declares it (for A* pathing the same build of it), so a plugin that gets the flag can rely on every machine having it |
+| `W2R_EVT_EXTENSIONS` 17 | `W2rEvtExtensions` | none | the map extensions in force for the next match changed (see "Map extensions in force"); `ids` are the manifests' ids |
 
 `subscribe` for an event whose capability is not approved returns `W2R_E_DENIED`. New events are
 only added, with new ids.

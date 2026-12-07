@@ -113,6 +113,8 @@ pub const W2R_EVT_HTTP_RESPONSE: W2rEventId = 14;
 pub const W2R_EVT_HOTKEY_ACTION: W2rEventId = 15;
 /// payload W2rEvtKey: the key the manager asked for with `key_capture`
 pub const W2R_EVT_KEY_CAPTURED: W2rEventId = 16;
+/// payload W2rEvtExtensions: the map extensions in force for the next match changed
+pub const W2R_EVT_EXTENSIONS: W2rEventId = 17;
 /// `W2rEvtGameMode::flags`: the Classic Balance mode is on
 pub const W2R_GAME_MODE_CLASSIC_BALANCE: u32 = 1 << 0;
 /// `W2rEvtGameMode::flags`: the mode is for a recording being played, which is not a networked game
@@ -233,6 +235,16 @@ pub struct W2rEvtGameMode {
     pub struct_size: u32,
     /// `W2R_GAME_MODE_*`: the modes in force for the next match, on every machine
     pub flags: u32,
+}
+
+/// Payload of `W2R_EVT_EXTENSIONS`: the ids (the manifest's `id`) of the map extensions in force for
+/// the next match, on every machine; `count` 0 when none is. Valid only during the callback.
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct W2rEvtExtensions {
+    pub struct_size: u32,
+    pub count: u32,
+    pub ids: *const W2rStr,
 }
 
 // ---- hotkeys (docs/abi.md, "Hotkeys") ------------------------------------------------------
@@ -1062,6 +1074,15 @@ pub struct W2rHost {
     /// other key the game has, `W2R_E_NOT_FOUND` for a key it does not. Implicit.
     pub game_setting_set:
         unsafe extern "C" fn(token: *mut c_void, key: W2rStr, value: i64) -> W2rStatus,
+
+    // Appended after `game_setting_set`: check `struct_size >= W2R_HOST_EXTENSION_SIZE`.
+    /// Whether the map extension with this id (its manifest `id`, at most 64 bytes) is in force for the
+    /// match that is starting or running: `*active_out` is 1 or 0. The answer is the same on every
+    /// machine of a networked match, and for a recording it is the set the recording was made with.
+    /// `W2R_E_INVALID` for a null `active_out` or an id that is not UTF-8. Implicit.
+    /// `W2R_EVT_EXTENSIONS` says when the answer changes.
+    pub extension_active:
+        unsafe extern "C" fn(token: *mut c_void, id: W2rStr, active_out: *mut i64) -> W2rStatus,
 }
 
 /// `W2rCardBadge`: one label on one command button.
@@ -1561,7 +1582,10 @@ pub const W2R_HOST_MAP_PATH_SIZE: u32 =
 pub const W2R_HOST_OVERLAY_DRAW_SIZE: u32 =
     (core::mem::offset_of!(W2rHost, overlay_draw_register) + core::mem::size_of::<usize>()) as u32;
 /// `struct_size` of a host that also has `card_badges_set`, `game_setting_get` and `game_setting_set`.
-pub const W2R_HOST_CARD_BADGE_SIZE: u32 = core::mem::size_of::<W2rHost>() as u32;
+pub const W2R_HOST_CARD_BADGE_SIZE: u32 =
+    (core::mem::offset_of!(W2rHost, game_setting_set) + core::mem::size_of::<usize>()) as u32;
+/// `struct_size` of a host that also has `extension_active`.
+pub const W2R_HOST_EXTENSION_SIZE: u32 = core::mem::size_of::<W2rHost>() as u32;
 
 // Mirrors tests/abi_layout.c. Keep both in sync.
 const _: () = {
@@ -1605,10 +1629,12 @@ mod tests {
         assert_eq!(W2R_UI_COLOR_EDIT_SIZE, 36);
         assert_eq!(W2R_UI_COMBO_SIZE, 40);
         assert_eq!(W2R_UI_BUTTON_ROW_SIZE, 44);
-        assert_eq!(size_of::<W2rHost>(), 224);
+        assert_eq!(size_of::<W2rHost>(), 228);
         assert_eq!(W2R_HOST_MAP_PATH_SIZE, 208);
         assert_eq!(W2R_HOST_OVERLAY_DRAW_SIZE, 212);
         assert_eq!(W2R_HOST_CARD_BADGE_SIZE, 224);
+        assert_eq!(W2R_HOST_EXTENSION_SIZE, 228);
+        assert_eq!(W2R_EVT_EXTENSIONS, 17);
         assert_eq!(size_of::<W2rCardBadge>(), 24);
         assert_eq!(size_of::<W2rOverlay>(), 48);
         assert_eq!(W2R_OVERLAY_V1_SIZE, 48);
@@ -1643,7 +1669,7 @@ mod tests {
         assert_eq!(size_of::<W2rPlugin>(), 40);
         assert_eq!(size_of::<W2rUi>(), 88);
         assert_eq!(W2R_UI_TEXT_EDIT_SIZE, 64);
-        assert_eq!(size_of::<W2rHost>(), 440);
+        assert_eq!(size_of::<W2rHost>(), 448);
         assert_eq!(size_of::<W2rCardBadge>(), 32);
         assert_eq!(size_of::<W2rOverlay>(), 80);
         assert_eq!(W2R_HOST_MAP_FOLDER_SIZE, 192);
