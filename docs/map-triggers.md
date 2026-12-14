@@ -9,6 +9,8 @@ ids; cite them.
   without the engine refuses them.
 - **Multiplayer**: no network traffic. Every machine runs every player's triggers in the same game step, from the
   same map, deterministically (§10).
+- **Optional parts**: blocks that do not fit Warcraft II well, such as the countdown timer, are optional
+  features (§8.1). A map names the ones it uses; an engine may leave them out.
 - **Not in v1**: §14.
 
 Conventions:
@@ -196,6 +198,7 @@ section length.
   "format": "war2-triggers",
   "cycleTicks": 1,
   "gameRules": "off",
+  "requires": [],
   "locations": [
     {"id": 1, "name": "Gate", "rect": [10, 20, 14, 24], "layers": ["land"]},
     {"id": 2, "name": "Castle", "rect": [40, 8, 46, 14]}
@@ -223,6 +226,7 @@ section length.
 | top | `format` | string | `"war2-triggers"` |
 | top | `cycleTicks` | number | 1–255, default 1 |
 | top | `gameRules` | string | `"off"` (default) or `"keep"` |
+| top | `requires` | array | optional features the document uses (OPT-01), distinct, default empty |
 | top | `locations`, `switches`, `vars`, `unitVars` | array | default empty |
 | top | `triggers` | array | 1 to 2,048 |
 | location | `id` | number | 1–255, unique |
@@ -252,7 +256,7 @@ section length.
   `switches`, `vars`, `unitVars`, `triggers`; within each list in index order; within a block, keys in table
   order. The first failure is reported. Names resolve against the whole document. Codes: `bad_section`,
   `bad_version`, `too_large`, `not_json`, `unknown_field`, `missing_field`, `bad_type`, `bad_value`,
-  `unknown_block`, `unknown_name`, `too_many`.
+  `unknown_block`, `unknown_name`, `too_many`, `unsupported`.
 
 ---
 
@@ -275,7 +279,7 @@ section length.
   set changes). A global variable takes no `player` (`unknown_field`).
 - VAR-04 A game value written by an action (`act.mem`, `act.mana`, `act.mine`, `act.resources`) is read unsigned
   and the result is clamped to the value's size (for example 0–255 for 1 byte).
-- VAR-05 `act.timer` with result 0 stops the countdown. The countdown is 0 until set. It is shown while
+- VAR-05 The countdown is the optional feature `timer` (OPT-01). `act.timer` with result 0 stops the countdown. The countdown is 0 until set. It is shown while
   `timer > 0`, paused or not (LDR-07).
 
 ## 7. Units
@@ -300,6 +304,26 @@ section length.
 ---
 
 ## 8. Conditions
+
+### 8.1 Optional features
+
+Some StarCraft elements have no counterpart in Warcraft II. They are optional features: a map can use them, but
+an engine need not implement them.
+
+| Feature | Blocks | Why it does not fit Warcraft II |
+|---|---|---|
+| `timer` | `cond.timer`, `act.timer`, `act.timer.pause`, `act.timer.resume` | the game has no countdown timer; the engine draws it as loader HUD text (LDR-07) |
+| `invincible` | `act.invincible` | the game has no invincible units; needs a unit flag that may not exist (§13) |
+| `commandMost` | `cond.commandMost` | a StarCraft king-of-the-hill idiom; rare in Warcraft II maps |
+
+- OPT-01 A document lists in `requires` every feature whose blocks it uses. A block of a feature not listed is
+  `bad_value`. A listed feature the engine does not implement fails the load (`unsupported`).
+- OPT-02 An engine implements every block not in this table, and logs at start which optional features it
+  implements.
+- OPT-03 Editors hide an optional feature's blocks until the map turns the feature on, and say why it does not
+  fit Warcraft II.
+
+### 8.2 Condition blocks
 
 `Game`: **R** reads game state, **–** engine state only. Counts and resources over `Players` are summed.
 
