@@ -117,6 +117,17 @@ pub const W2R_EVT_KEY_CAPTURED: W2rEventId = 16;
 pub const W2R_EVT_EXTENSIONS: W2rEventId = 17;
 /// payload W2rEvtMusic: the music context or the song playing changed
 pub const W2R_EVT_MUSIC: W2rEventId = 18;
+/// payload W2rEvtMusic: the game is about to pick a song; `song` is the game's own. Rules set from
+/// the handler apply to this very pick.
+pub const W2R_EVT_MUSIC_ASK: W2rEventId = 19;
+/// `W2rEvtMusic::mission` outside the campaign.
+pub const W2R_MUSIC_MISSION_NONE: u32 = 0xFFFF_FFFF;
+/// `music_set_playlist` flag: shuffle the order at each match start.
+pub const W2R_MUSIC_PLAYLIST_SHUFFLE: u32 = 1;
+/// `music_set_playlist` flag: start with the first song, not a random one.
+pub const W2R_MUSIC_PLAYLIST_FIRST: u32 = 2;
+/// The song id that plays nothing (contexts only, not playlists).
+pub const W2R_MUSIC_SILENCE: &str = "silence";
 
 /// Music contexts (docs/abi.md, "Game music").
 pub const W2R_MUSIC_CTX_NONE: u32 = 0;
@@ -264,13 +275,17 @@ pub struct W2rEvtGameMode {
     pub flags: u32,
 }
 
-/// Payload of `W2R_EVT_MUSIC`: the context (`W2R_MUSIC_CTX_*`) and the song id playing (empty when
-/// none). `song` is valid only during the callback.
+/// Payload of `W2R_EVT_MUSIC` and `W2R_EVT_MUSIC_ASK`: the context (`W2R_MUSIC_CTX_*`), the local
+/// player's race (`W2R_MUSIC_SIDE_HUMAN` or `_ORC`), the campaign mission index (or
+/// `W2R_MUSIC_MISSION_NONE`) and a song id: the song playing, or for `_ASK` the game's own.
+/// `song` is valid only during the callback.
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct W2rEvtMusic {
     pub struct_size: u32,
     pub context: u32,
+    pub side: u32,
+    pub mission: u32,
     pub song: W2rStr,
 }
 
@@ -1131,23 +1146,28 @@ pub struct W2rHost {
         cap: u32,
         count_out: *mut u32,
     ) -> W2rStatus,
-    /// Sets the songs for one context (`W2R_MUSIC_CTX_MENU` to `W2R_MUSIC_CTX_DEFEAT`): one or more
-    /// are picked from at random each time the context starts; `count` 0 gives it back to the game.
+    /// Sets the songs for one context (`W2R_MUSIC_CTX_MENU` to `W2R_MUSIC_CTX_DEFEAT`) and side
+    /// (`W2R_MUSIC_SIDE_OWN` is both races; a race's own list beats it): one or more are picked from
+    /// at random each time the context starts, `"silence"` plays nothing; `count` 0 gives it back to
+    /// the game. Safe to call from a `W2R_EVT_MUSIC_ASK` handler.
     /// `W2R_E_NOT_FOUND` for an unknown song id, `W2R_E_INVALID` for a bad context or count,
     /// `W2R_E_UNSUPPORTED` when the host has no music support for this game build.
     pub music_set_context: unsafe extern "C" fn(
         token: *mut c_void,
         context: u32,
+        side: u32,
         songs: *const W2rStr,
         count: u32,
     ) -> W2rStatus,
     /// Sets the songs played during a match (1 to `W2R_MUSIC_PLAYLIST_MAX`, `humanN` and `orcN` in
-    /// any mix), in order and round again, for a `W2R_MUSIC_SIDE_*`; `count` 0 gives it back.
+    /// any mix), in order and round again, for a `W2R_MUSIC_SIDE_*`; `flags` is `W2R_MUSIC_PLAYLIST_*`;
+    /// `count` 0 gives it back.
     pub music_set_playlist: unsafe extern "C" fn(
         token: *mut c_void,
         side: u32,
         songs: *const W2rStr,
         count: u32,
+        flags: u32,
     ) -> W2rStatus,
     /// The context the game is in (0 if unknown) and the song id playing (empty if none).
     /// `*song_out` is valid until the next call into the host.
@@ -1712,6 +1732,7 @@ mod tests {
         assert_eq!(W2R_HOST_EXTENSION_SIZE, 228);
         assert_eq!(W2R_HOST_MUSIC_SIZE, 244);
         assert_eq!(W2R_EVT_MUSIC, 18);
+        assert_eq!(W2R_EVT_MUSIC_ASK, 19);
         assert_eq!(W2R_EVT_EXTENSIONS, 17);
         assert_eq!(size_of::<W2rCardBadge>(), 24);
         assert_eq!(size_of::<W2rOverlay>(), 48);

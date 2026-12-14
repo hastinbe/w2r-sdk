@@ -96,7 +96,8 @@ enum {
     W2R_EVT_HOTKEY_ACTION = 15, /* payload W2rEvtHotkeyAction; only while a hotkey manager is active */
     W2R_EVT_KEY_CAPTURED = 16,  /* payload W2rEvtKey; the key the manager asked for (key_capture) */
     W2R_EVT_EXTENSIONS = 17,    /* payload W2rEvtExtensions; the map extensions in force for the next match changed */
-    W2R_EVT_MUSIC = 18          /* payload W2rEvtMusic; the music context or the song playing changed */
+    W2R_EVT_MUSIC = 18,         /* payload W2rEvtMusic; the music context or the song playing changed */
+    W2R_EVT_MUSIC_ASK = 19      /* payload W2rEvtMusic; the game is about to pick a song: last chance to set rules */
 };
 
 typedef struct W2rEvent {
@@ -160,10 +161,18 @@ typedef struct W2rEvtGameMode {
 #define W2R_MUSIC_SONG_MAX 24      /* longest song id, in bytes */
 #define W2R_MUSIC_PLAYLIST_MAX 12  /* most songs in a match playlist */
 
+#define W2R_MUSIC_MISSION_NONE 0xFFFFFFFFu /* W2rEvtMusic.mission outside the campaign */
+#define W2R_MUSIC_PLAYLIST_SHUFFLE 1       /* music_set_playlist flag: shuffle the order at each match start */
+#define W2R_MUSIC_PLAYLIST_FIRST 2         /* music_set_playlist flag: start with the first song, not a random one */
+#define W2R_MUSIC_SILENCE "silence"        /* the song id that plays nothing (contexts only) */
+
 typedef struct W2rEvtMusic {
     uint32_t struct_size;
     uint32_t context;       /* W2R_MUSIC_CTX_*, 0 when nothing the host knows is playing */
-    W2rStr song;            /* the song id playing ("" when none); valid only during the callback */
+    uint32_t side;          /* W2R_MUSIC_SIDE_HUMAN or _ORC: the race the local player has */
+    uint32_t mission;       /* the campaign mission index (0-27 base, 28-51 Beyond the Dark Portal), or W2R_MUSIC_MISSION_NONE */
+    W2rStr song;            /* W2R_EVT_MUSIC: the song id playing; W2R_EVT_MUSIC_ASK: the game's own song for this
+                               context (what plays if no rule applies). Valid only during the callback. */
 } W2rEvtMusic;
 
 typedef struct W2rEvtExtensions {
@@ -802,14 +811,17 @@ typedef struct W2rHost {
        docs/abi.md, "Game music". Fills out[0..min(cap,n)) with the song ids the host knows, in a
        fixed order, and sets *count_out to n. The ids are owned by the host. */
     W2rStatus (W2R_CALL *music_songs)(void *token, W2rStr *out, uint32_t cap, uint32_t *count_out);
-    /* Sets the songs for one W2R_MUSIC_CTX_* (MENU to DEFEAT): count 1 or more picks one at random each
-       time the context starts; count 0 gives the context back to the game. W2R_E_NOT_FOUND for an
-       unknown song id, W2R_E_INVALID for a bad context or count, W2R_E_UNSUPPORTED when the host has no
-       music support for this game build. Replaces this plugin's earlier setting for the context. */
-    W2rStatus (W2R_CALL *music_set_context)(void *token, uint32_t context, const W2rStr *songs, uint32_t count);
+    /* Sets the songs for one W2R_MUSIC_CTX_* (MENU to DEFEAT) for a W2R_MUSIC_SIDE_*: OWN is both races,
+       HUMAN or ORC only when the local player is that race, and a race's own list beats OWN. count 1 or
+       more picks one at random each time the context starts ("silence" plays nothing); count 0 gives it
+       back to the game. W2R_E_NOT_FOUND for an unknown song id, W2R_E_INVALID for a bad context, side or
+       count, W2R_E_UNSUPPORTED when the host has no music support for this game build. Replaces this
+       plugin's earlier setting for that context and side. Safe to call from a W2R_EVT_MUSIC_ASK handler. */
+    W2rStatus (W2R_CALL *music_set_context)(void *token, uint32_t context, uint32_t side, const W2rStr *songs, uint32_t count);
     /* Sets the songs played during a match (1 to W2R_MUSIC_PLAYLIST_MAX, human1..6 and orc1..6 in any
-       mix), in order, then round again, for a W2R_MUSIC_SIDE_*. count 0 gives it back to the game. */
-    W2rStatus (W2R_CALL *music_set_playlist)(void *token, uint32_t side, const W2rStr *songs, uint32_t count);
+       mix), in order, then round again, for a W2R_MUSIC_SIDE_*; flags is W2R_MUSIC_PLAYLIST_*. count 0
+       gives it back to the game. */
+    W2rStatus (W2R_CALL *music_set_playlist)(void *token, uint32_t side, const W2rStr *songs, uint32_t count, uint32_t flags);
     /* The context the game is in (W2R_MUSIC_CTX_*, 0 if unknown) and the song id playing (empty if
        none). *song_out is valid until the next call into the host. */
     W2rStatus (W2R_CALL *music_now)(void *token, uint32_t *context_out, W2rStr *song_out);

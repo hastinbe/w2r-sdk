@@ -273,21 +273,31 @@ A song is named by a stable id, never by a track number: `human1` to `human6`, `
 `human_war_room`, `orc_war_room`, `human_victory`, `orc_victory`, `human_defeat`, `orc_defeat`, `disco` (at
 most `W2R_MUSIC_SONG_MAX` bytes). `music_songs(token, out, cap, count_out)` lists them.
 
-- `music_set_context(token, context, songs, count)`: the songs for one context. `W2R_MUSIC_CTX_MENU` (the
+- `music_set_context(token, context, side, songs, count)`: the songs for one context and side
+  (`W2R_MUSIC_SIDE_OWN` for both races, `_HUMAN` or `_ORC` for when the local player is that race; a race's
+  own list beats `_OWN`). `W2R_MUSIC_CTX_MENU` (the
   front-end screens), `_BRIEFING` (the mission briefing screen, for campaign and custom scenarios),
   `_DEBRIEFING` (the win song of a campaign mission), `_VICTORY` (the win song of any other game) and
   `_DEFEAT`. With several songs one is picked at random each time the context starts; `count` 0 gives the
-  context back to the game. `W2R_E_NOT_FOUND` for an unknown song id, `W2R_E_INVALID` for a bad context or
+  context back to the game. The id `"silence"` plays nothing for that context. `W2R_E_NOT_FOUND` for an unknown song id, `W2R_E_INVALID` for a bad context or
   a count above `W2R_MUSIC_PLAYLIST_MAX`, `W2R_E_UNSUPPORTED` when the host has no music support for this
   game build.
-- `music_set_playlist(token, side, songs, count)`: the songs played during a match, in order and round
+- `music_set_playlist(token, side, songs, count, flags)`: the songs played during a match, in order and round
   again (`humanN` and `orcN` in any mix, 1 to `W2R_MUSIC_PLAYLIST_MAX`), for `W2R_MUSIC_SIDE_OWN` (whichever
-  race the local player is), `_HUMAN` or `_ORC`. A side-specific list beats `_OWN`. `count` 0 gives it back.
+  race the local player is), `_HUMAN` or `_ORC`. A side-specific list beats `_OWN`. `flags`: `W2R_MUSIC_PLAYLIST_SHUFFLE` shuffles the order at each
+  match start (so no song repeats until all have played), `W2R_MUSIC_PLAYLIST_FIRST` starts with the first
+  song instead of a random one. `count` 0 gives it back.
 - `music_now(token, context_out, song_out)`: the context the game is in (`W2R_MUSIC_CTX_MATCH` while a
   match plays, 0 if unknown) and the song id playing.
 
-When two plugins set the same context the later one wins and the host logs it. A plugin's settings go away
-when it unloads. `W2R_EVT_MUSIC` (18, `W2rEvtMusic`: `context` and `song`) is sent when either changes.
+When two plugins set the same context the later one wins. A plugin's settings go away when it unloads.
+
+`W2R_EVT_MUSIC_ASK` (19, `W2rEvtMusic`) is sent each time the game is about to pick a song for a new
+context, with the context, the local player's `side`, the campaign `mission` index (0 to 27, 28 to 51 for
+Beyond the Dark Portal, `W2R_MUSIC_MISSION_NONE` elsewhere) and `song`, the game's own choice. Calling
+`music_set_context` or `music_set_playlist` from the handler applies to that very pick, so a plugin can
+choose a song per mission or per map. `W2R_EVT_MUSIC` (18, same payload) is sent after the pick, with
+`song` the song now playing.
 
 ## Create screen
 
