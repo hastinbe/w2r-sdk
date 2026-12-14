@@ -263,6 +263,32 @@ match ending), and once at the start of a match. A plugin whose art or sound wor
 extension switches it on when its id is in the list and off when it is not. The list is valid only
 during the callback. A plugin loaded late asks with `extension_active` instead of waiting for an event.
 
+## Game music
+
+Appended after `extension_active` (`host->struct_size >= W2R_HOST_MUSIC_SIZE`, ABI 1.8.0). Implicit, no
+capability: it only changes what the local player hears. Nothing is sent to other players or written to a
+recording, and a replay or a live watch uses the viewer's own settings.
+
+A song is named by a stable id, never by a track number: `human1` to `human6`, `orc1` to `orc6`,
+`human_war_room`, `orc_war_room`, `human_victory`, `orc_victory`, `human_defeat`, `orc_defeat`, `disco` (at
+most `W2R_MUSIC_SONG_MAX` bytes). `music_songs(token, out, cap, count_out)` lists them.
+
+- `music_set_context(token, context, songs, count)`: the songs for one context. `W2R_MUSIC_CTX_MENU` (the
+  front-end screens), `_BRIEFING` (the mission briefing screen, for campaign and custom scenarios),
+  `_DEBRIEFING` (the win song of a campaign mission), `_VICTORY` (the win song of any other game) and
+  `_DEFEAT`. With several songs one is picked at random each time the context starts; `count` 0 gives the
+  context back to the game. `W2R_E_NOT_FOUND` for an unknown song id, `W2R_E_INVALID` for a bad context or
+  a count above `W2R_MUSIC_PLAYLIST_MAX`, `W2R_E_UNSUPPORTED` when the host has no music support for this
+  game build.
+- `music_set_playlist(token, side, songs, count)`: the songs played during a match, in order and round
+  again (`humanN` and `orcN` in any mix, 1 to `W2R_MUSIC_PLAYLIST_MAX`), for `W2R_MUSIC_SIDE_OWN` (whichever
+  race the local player is), `_HUMAN` or `_ORC`. A side-specific list beats `_OWN`. `count` 0 gives it back.
+- `music_now(token, context_out, song_out)`: the context the game is in (`W2R_MUSIC_CTX_MATCH` while a
+  match plays, 0 if unknown) and the song id playing.
+
+When two plugins set the same context the later one wins and the host logs it. A plugin's settings go away
+when it unloads. `W2R_EVT_MUSIC` (18, `W2rEvtMusic`: `context` and `song`) is sent when either changes.
+
 ## Create screen
 
 Appended after the first release (`host->struct_size >= W2R_HOST_CREATE_UI_SIZE`, `W2R_HOST_CREATE_UI_SIZE` in the header; an older host has a smaller table). Implicit, no capability: the plugin

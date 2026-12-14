@@ -115,6 +115,33 @@ pub const W2R_EVT_HOTKEY_ACTION: W2rEventId = 15;
 pub const W2R_EVT_KEY_CAPTURED: W2rEventId = 16;
 /// payload W2rEvtExtensions: the map extensions in force for the next match changed
 pub const W2R_EVT_EXTENSIONS: W2rEventId = 17;
+/// payload W2rEvtMusic: the music context or the song playing changed
+pub const W2R_EVT_MUSIC: W2rEventId = 18;
+
+/// Music contexts (docs/abi.md, "Game music").
+pub const W2R_MUSIC_CTX_NONE: u32 = 0;
+/// The main menu and the other front-end screens.
+pub const W2R_MUSIC_CTX_MENU: u32 = 1;
+/// The mission briefing screen (campaign and custom scenarios).
+pub const W2R_MUSIC_CTX_BRIEFING: u32 = 2;
+/// The win song of a campaign mission.
+pub const W2R_MUSIC_CTX_DEBRIEFING: u32 = 3;
+/// The win song of any other game.
+pub const W2R_MUSIC_CTX_VICTORY: u32 = 4;
+/// The loss song.
+pub const W2R_MUSIC_CTX_DEFEAT: u32 = 5;
+/// Only reported by `W2R_EVT_MUSIC` and `music_now`: a match is playing.
+pub const W2R_MUSIC_CTX_MATCH: u32 = 6;
+/// Whose match playlist `music_set_playlist` sets: whichever race the local player is.
+pub const W2R_MUSIC_SIDE_OWN: u32 = 0;
+/// Only when the local player is human.
+pub const W2R_MUSIC_SIDE_HUMAN: u32 = 1;
+/// Only when the local player is orc.
+pub const W2R_MUSIC_SIDE_ORC: u32 = 2;
+/// Longest song id, in bytes.
+pub const W2R_MUSIC_SONG_MAX: u32 = 24;
+/// Most songs in a match playlist.
+pub const W2R_MUSIC_PLAYLIST_MAX: u32 = 12;
 /// `W2rEvtGameMode::flags`: the Classic Balance mode is on
 pub const W2R_GAME_MODE_CLASSIC_BALANCE: u32 = 1 << 0;
 /// `W2rEvtGameMode::flags`: the mode is for a recording being played, which is not a networked game
@@ -235,6 +262,16 @@ pub struct W2rEvtGameMode {
     pub struct_size: u32,
     /// `W2R_GAME_MODE_*`: the modes in force for the next match, on every machine
     pub flags: u32,
+}
+
+/// Payload of `W2R_EVT_MUSIC`: the context (`W2R_MUSIC_CTX_*`) and the song id playing (empty when
+/// none). `song` is valid only during the callback.
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct W2rEvtMusic {
+    pub struct_size: u32,
+    pub context: u32,
+    pub song: W2rStr,
 }
 
 /// Payload of `W2R_EVT_EXTENSIONS`: the ids (the manifest's `id`) of the map extensions in force for
@@ -1083,6 +1120,42 @@ pub struct W2rHost {
     /// `W2R_EVT_EXTENSIONS` says when the answer changes.
     pub extension_active:
         unsafe extern "C" fn(token: *mut c_void, id: W2rStr, active_out: *mut i64) -> W2rStatus,
+
+    // Appended after `extension_active` (ABI 1.8.0): check `struct_size >= W2R_HOST_MUSIC_SIZE`.
+    // The game's own music: local to this machine, never sent or recorded. All implicit.
+    /// Fills `out[..min(cap, n)]` with the song ids the host knows, in a fixed order, and sets
+    /// `*count_out` to `n`. The ids are owned by the host.
+    pub music_songs: unsafe extern "C" fn(
+        token: *mut c_void,
+        out: *mut W2rStr,
+        cap: u32,
+        count_out: *mut u32,
+    ) -> W2rStatus,
+    /// Sets the songs for one context (`W2R_MUSIC_CTX_MENU` to `W2R_MUSIC_CTX_DEFEAT`): one or more
+    /// are picked from at random each time the context starts; `count` 0 gives it back to the game.
+    /// `W2R_E_NOT_FOUND` for an unknown song id, `W2R_E_INVALID` for a bad context or count,
+    /// `W2R_E_UNSUPPORTED` when the host has no music support for this game build.
+    pub music_set_context: unsafe extern "C" fn(
+        token: *mut c_void,
+        context: u32,
+        songs: *const W2rStr,
+        count: u32,
+    ) -> W2rStatus,
+    /// Sets the songs played during a match (1 to `W2R_MUSIC_PLAYLIST_MAX`, `humanN` and `orcN` in
+    /// any mix), in order and round again, for a `W2R_MUSIC_SIDE_*`; `count` 0 gives it back.
+    pub music_set_playlist: unsafe extern "C" fn(
+        token: *mut c_void,
+        side: u32,
+        songs: *const W2rStr,
+        count: u32,
+    ) -> W2rStatus,
+    /// The context the game is in (0 if unknown) and the song id playing (empty if none).
+    /// `*song_out` is valid until the next call into the host.
+    pub music_now: unsafe extern "C" fn(
+        token: *mut c_void,
+        context_out: *mut u32,
+        song_out: *mut W2rStr,
+    ) -> W2rStatus,
 }
 
 /// `W2rCardBadge`: one label on one command button.
@@ -1585,7 +1658,10 @@ pub const W2R_HOST_OVERLAY_DRAW_SIZE: u32 =
 pub const W2R_HOST_CARD_BADGE_SIZE: u32 =
     (core::mem::offset_of!(W2rHost, game_setting_set) + core::mem::size_of::<usize>()) as u32;
 /// `struct_size` of a host that also has `extension_active`.
-pub const W2R_HOST_EXTENSION_SIZE: u32 = core::mem::size_of::<W2rHost>() as u32;
+pub const W2R_HOST_EXTENSION_SIZE: u32 =
+    (core::mem::offset_of!(W2rHost, extension_active) + core::mem::size_of::<usize>()) as u32;
+/// `struct_size` of a host that also has the `music_*` calls.
+pub const W2R_HOST_MUSIC_SIZE: u32 = core::mem::size_of::<W2rHost>() as u32;
 
 // Mirrors tests/abi_layout.c. Keep both in sync.
 const _: () = {
@@ -1629,11 +1705,13 @@ mod tests {
         assert_eq!(W2R_UI_COLOR_EDIT_SIZE, 36);
         assert_eq!(W2R_UI_COMBO_SIZE, 40);
         assert_eq!(W2R_UI_BUTTON_ROW_SIZE, 44);
-        assert_eq!(size_of::<W2rHost>(), 228);
+        assert_eq!(size_of::<W2rHost>(), 244);
         assert_eq!(W2R_HOST_MAP_PATH_SIZE, 208);
         assert_eq!(W2R_HOST_OVERLAY_DRAW_SIZE, 212);
         assert_eq!(W2R_HOST_CARD_BADGE_SIZE, 224);
         assert_eq!(W2R_HOST_EXTENSION_SIZE, 228);
+        assert_eq!(W2R_HOST_MUSIC_SIZE, 244);
+        assert_eq!(W2R_EVT_MUSIC, 18);
         assert_eq!(W2R_EVT_EXTENSIONS, 17);
         assert_eq!(size_of::<W2rCardBadge>(), 24);
         assert_eq!(size_of::<W2rOverlay>(), 48);

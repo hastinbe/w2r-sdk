@@ -31,9 +31,14 @@ CHECK(W2R_HOST_HOTKEY_LABEL_SIZE == offsetof(W2rHost, hotkey_label) + sizeof(voi
 CHECK(W2R_HOST_MAP_PATH_SIZE == offsetof(W2rHost, create_map_favorite_set) + sizeof(void *));
 CHECK(W2R_HOST_OVERLAY_DRAW_SIZE == offsetof(W2rHost, overlay_draw_register) + sizeof(void *));
 CHECK(W2R_HOST_OVERLAY_DRAW_SIZE > W2R_HOST_MAP_PATH_SIZE);
-CHECK(W2R_HOST_EXTENSION_SIZE == sizeof(W2rHost));
+CHECK(W2R_HOST_MUSIC_SIZE == sizeof(W2rHost));
+CHECK(W2R_HOST_MUSIC_SIZE == offsetof(W2rHost, music_now) + sizeof(void *));
+CHECK(W2R_HOST_MUSIC_SIZE > W2R_HOST_EXTENSION_SIZE);
+CHECK(W2R_EVT_MUSIC == 18);
+CHECK(W2R_MUSIC_CTX_DEFEAT == 5 && W2R_MUSIC_SIDE_ORC == 2);
 CHECK(W2R_HOST_EXTENSION_SIZE == offsetof(W2rHost, extension_active) + sizeof(void *));
 CHECK(W2R_HOST_EXTENSION_SIZE > W2R_HOST_CARD_BADGE_SIZE);
+CHECK(offsetof(W2rEvtMusic, song) == 8);
 CHECK(W2R_EVT_EXTENSIONS == 17);
 CHECK(offsetof(W2rEvtExtensions, ids) == 8);
 CHECK(W2R_HOST_CARD_BADGE_SIZE == offsetof(W2rHost, game_setting_set) + sizeof(void *));

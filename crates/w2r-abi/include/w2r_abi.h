@@ -95,7 +95,8 @@ enum {
     W2R_EVT_HTTP_RESPONSE = 14,      /* payload W2rEvtHttp; sent to the plugin that made the request */
     W2R_EVT_HOTKEY_ACTION = 15, /* payload W2rEvtHotkeyAction; only while a hotkey manager is active */
     W2R_EVT_KEY_CAPTURED = 16,  /* payload W2rEvtKey; the key the manager asked for (key_capture) */
-    W2R_EVT_EXTENSIONS = 17     /* payload W2rEvtExtensions; the map extensions in force for the next match changed */
+    W2R_EVT_EXTENSIONS = 17,    /* payload W2rEvtExtensions; the map extensions in force for the next match changed */
+    W2R_EVT_MUSIC = 18          /* payload W2rEvtMusic; the music context or the song playing changed */
 };
 
 typedef struct W2rEvent {
@@ -144,6 +145,27 @@ typedef struct W2rEvtGameMode {
     uint32_t struct_size;
     uint32_t flags; /* W2R_GAME_MODE_*: the modes in force for the next match, on every machine */
 } W2rEvtGameMode;
+/* Music contexts (docs/abi.md, "Game music"). */
+#define W2R_MUSIC_CTX_NONE 0
+#define W2R_MUSIC_CTX_MENU 1       /* the main menu and the other front-end screens */
+#define W2R_MUSIC_CTX_BRIEFING 2   /* the mission briefing screen (campaign and custom scenarios) */
+#define W2R_MUSIC_CTX_DEBRIEFING 3 /* the win song of a campaign mission */
+#define W2R_MUSIC_CTX_VICTORY 4    /* the win song of any other game */
+#define W2R_MUSIC_CTX_DEFEAT 5     /* the loss song */
+#define W2R_MUSIC_CTX_MATCH 6      /* only reported by W2R_EVT_MUSIC and music_now: a match is playing */
+/* Whose match playlist music_set_playlist sets. */
+#define W2R_MUSIC_SIDE_OWN 0       /* whichever race the local player is */
+#define W2R_MUSIC_SIDE_HUMAN 1     /* only when the local player is human */
+#define W2R_MUSIC_SIDE_ORC 2
+#define W2R_MUSIC_SONG_MAX 24      /* longest song id, in bytes */
+#define W2R_MUSIC_PLAYLIST_MAX 12  /* most songs in a match playlist */
+
+typedef struct W2rEvtMusic {
+    uint32_t struct_size;
+    uint32_t context;       /* W2R_MUSIC_CTX_*, 0 when nothing the host knows is playing */
+    W2rStr song;            /* the song id playing ("" when none); valid only during the callback */
+} W2rEvtMusic;
+
 typedef struct W2rEvtExtensions {
     uint32_t struct_size;
     uint32_t count;       /* 0 when no extension is in force */
@@ -775,6 +797,22 @@ typedef struct W2rHost {
        the set it was made with. W2R_E_INVALID for a null active_out or an id that is not UTF-8.
        Implicit. W2R_EVT_EXTENSIONS says when the answer changes. */
     W2rStatus (W2R_CALL *extension_active)(void *token, W2rStr id, int64_t *active_out);
+    /* Appended after extension_active (struct_size >= W2R_HOST_MUSIC_SIZE), ABI 1.8.0. The game's own
+       music, local to this machine, never sent to other players or recorded. All implicit. See
+       docs/abi.md, "Game music". Fills out[0..min(cap,n)) with the song ids the host knows, in a
+       fixed order, and sets *count_out to n. The ids are owned by the host. */
+    W2rStatus (W2R_CALL *music_songs)(void *token, W2rStr *out, uint32_t cap, uint32_t *count_out);
+    /* Sets the songs for one W2R_MUSIC_CTX_* (MENU to DEFEAT): count 1 or more picks one at random each
+       time the context starts; count 0 gives the context back to the game. W2R_E_NOT_FOUND for an
+       unknown song id, W2R_E_INVALID for a bad context or count, W2R_E_UNSUPPORTED when the host has no
+       music support for this game build. Replaces this plugin's earlier setting for the context. */
+    W2rStatus (W2R_CALL *music_set_context)(void *token, uint32_t context, const W2rStr *songs, uint32_t count);
+    /* Sets the songs played during a match (1 to W2R_MUSIC_PLAYLIST_MAX, human1..6 and orc1..6 in any
+       mix), in order, then round again, for a W2R_MUSIC_SIDE_*. count 0 gives it back to the game. */
+    W2rStatus (W2R_CALL *music_set_playlist)(void *token, uint32_t side, const W2rStr *songs, uint32_t count);
+    /* The context the game is in (W2R_MUSIC_CTX_*, 0 if unknown) and the song id playing (empty if
+       none). *song_out is valid until the next call into the host. */
+    W2rStatus (W2R_CALL *music_now)(void *token, uint32_t *context_out, W2rStr *song_out);
 } W2rHost;
 
 #define W2R_HOST_CREATE_UI_SIZE (offsetof(W2rHost, create_map_select) + sizeof(void *))
@@ -795,7 +833,8 @@ typedef struct W2rHost {
 #define W2R_HOST_MAP_PATH_SIZE (offsetof(W2rHost, create_map_favorite_set) + sizeof(void *))
 #define W2R_HOST_OVERLAY_DRAW_SIZE (offsetof(W2rHost, overlay_draw_register) + sizeof(void *))
 #define W2R_HOST_CARD_BADGE_SIZE (offsetof(W2rHost, game_setting_set) + sizeof(void *))
-#define W2R_HOST_EXTENSION_SIZE ((uint32_t)sizeof(W2rHost))
+#define W2R_HOST_EXTENSION_SIZE (offsetof(W2rHost, extension_active) + sizeof(void *))
+#define W2R_HOST_MUSIC_SIZE ((uint32_t)sizeof(W2rHost))
 
 /* ---- plugin table: returned by the plugin ---------------------------------------------- */
 typedef struct W2rPlugin {
