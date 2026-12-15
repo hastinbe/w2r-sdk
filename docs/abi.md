@@ -280,10 +280,10 @@ most `W2R_MUSIC_SONG_MAX` bytes). `music_songs(token, out, cap, count_out)` list
   `_DEBRIEFING` (the win song of a campaign mission), `_VICTORY` (the win song of any other game) and
   `_DEFEAT`. With several songs one is picked at random each time the context starts; `count` 0 gives the
   context back to the game. The id `"silence"` plays nothing for that context. `W2R_E_NOT_FOUND` for an unknown song id, `W2R_E_INVALID` for a bad context or
-  a count above `W2R_MUSIC_PLAYLIST_MAX`, `W2R_E_UNSUPPORTED` when the host has no music support for this
+  a count above `W2R_MUSIC_PLAYLIST_MAX` (64; 12 before ABI 1.10.0), `W2R_E_UNSUPPORTED` when the host has no music support for this
   game build.
 - `music_set_playlist(token, side, songs, count, flags)`: the songs played during a match, in order and round
-  again (`humanN` and `orcN` in any mix, 1 to `W2R_MUSIC_PLAYLIST_MAX`), for `W2R_MUSIC_SIDE_OWN` (whichever
+  again (`humanN` and `orcN` and your own songs, in any mix, 1 to `W2R_MUSIC_PLAYLIST_MAX`), for `W2R_MUSIC_SIDE_OWN` (whichever
   race the local player is), `_HUMAN` or `_ORC`. A side-specific list beats `_OWN`. `flags`: `W2R_MUSIC_PLAYLIST_SHUFFLE` shuffles the order at each
   match start (so no song repeats until all have played), `W2R_MUSIC_PLAYLIST_FIRST` starts with the first
   song instead of a random one. `count` 0 gives it back.
@@ -300,6 +300,14 @@ most `W2R_MUSIC_SONG_MAX` bytes). `music_songs(token, out, cap, count_out)` list
   song id used by a menu or briefing plays your file there too. `W2R_E_NOT_FOUND` for an unknown song or a
   missing file, `W2R_E_INVALID` for a bad name, an unsupported file or a `loop_start` past the end.
   The file is opened when the song starts, so a change waits for the next song.
+- **Songs of your own (ABI 1.10.0).** `music_register_song` also takes an id that is not one of the game's:
+  1 to `W2R_MUSIC_SONG_MAX` bytes of `a-z 0-9 _ . -`, not a game song id or `silence`. That registers a new
+  song that exists only for your plugin, which `music_set_context` and `music_set_playlist` then accept by
+  that id (register first; `W2R_E_NOT_FOUND` otherwise). You may register up to 64, so a playlist is not bound
+  to the game's twelve match songs, and your own and the game's songs can be mixed in one playlist. An empty
+  `file` removes the song. `loop_start` applies where a song loops in place (a screen's song such as the menu
+  or a briefing); in a match playlist every song plays through. A host older than ABI 1.10.0 answers
+  `W2R_E_NOT_FOUND` to an unknown id, so a plugin that needs this sets `min_core` to the first core that has it.
 - `music_files(token, buf, cap, len_out)`: the `.wav`, `.mp3` and `.ogg` names in the plugin's data folder, sorted, separated by
   `\n`, so a plugin can offer whatever the player put there.
 

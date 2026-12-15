@@ -151,8 +151,8 @@ pub const W2R_MUSIC_SIDE_HUMAN: u32 = 1;
 pub const W2R_MUSIC_SIDE_ORC: u32 = 2;
 /// Longest song id, in bytes.
 pub const W2R_MUSIC_SONG_MAX: u32 = 24;
-/// Most songs in a match playlist.
-pub const W2R_MUSIC_PLAYLIST_MAX: u32 = 12;
+/// Most songs in a match playlist or a context's list (12 before ABI 1.10.0).
+pub const W2R_MUSIC_PLAYLIST_MAX: u32 = 64;
 /// `W2rEvtGameMode::flags`: the Classic Balance mode is on
 pub const W2R_GAME_MODE_CLASSIC_BALANCE: u32 = 1 << 0;
 /// `W2rEvtGameMode::flags`: the mode is for a recording being played, which is not a networked game
@@ -1159,8 +1159,8 @@ pub struct W2rHost {
         songs: *const W2rStr,
         count: u32,
     ) -> W2rStatus,
-    /// Sets the songs played during a match (1 to `W2R_MUSIC_PLAYLIST_MAX`, `humanN` and `orcN` in
-    /// any mix), in order and round again, for a `W2R_MUSIC_SIDE_*`; `flags` is `W2R_MUSIC_PLAYLIST_*`;
+    /// Sets the songs played during a match (1 to `W2R_MUSIC_PLAYLIST_MAX`: `humanN` and `orcN`, and
+    /// the plugin's own songs registered with `music_register_song`, in any mix), in order and round again, for a `W2R_MUSIC_SIDE_*`; `flags` is `W2R_MUSIC_PLAYLIST_*`;
     /// `count` 0 gives it back.
     pub music_set_playlist: unsafe extern "C" fn(
         token: *mut c_void,
@@ -1179,8 +1179,13 @@ pub struct W2rHost {
 
     // Appended after `music_now` (ABI 1.9.0): check `struct_size >= W2R_HOST_MUSIC_FILES_SIZE`.
     // The plugin's own song files. Implicit; the host only reads files in the plugin's data folder.
-    /// Makes one of the game's songs (`humanN`, `orcN`, `*_war_room`, `*_victory`, `*_defeat`,
-    /// `disco`; not `"silence"`) play the WAV file `file` instead, wherever the song is used: the
+    /// Since ABI 1.10.0 `song` may also be an id of the plugin's own (1 to `W2R_MUSIC_SONG_MAX` bytes of
+    /// `a-z 0-9 _ . -`, not the id of a game song or `"silence"`): that registers a new song that exists
+    /// only for this plugin, which `music_set_context` and `music_set_playlist` then accept by that id
+    /// (register before you use it). Any number may be registered (at most 64 per plugin), so a playlist
+    /// is not bound to the game's twelve match songs; an empty `file` removes the song.
+    /// Otherwise it makes one of the game's songs (`humanN`, `orcN`, `*_war_room`, `*_victory`,
+    /// `*_defeat`, `disco`; not `"silence"`) play the WAV file `file` instead, wherever the song is used: the
     /// match playlist, a context, the game's own picks. `file` is a flat name in the plugin's data
     /// folder (the `fs.data` rules) of a WAV (uncompressed 16-bit PCM), an MP3 or an OGG Vorbis file, mono or
     /// stereo, 8000 to 48000 Hz (MP3 and OGG are decoded once into a cache the host keeps). `loop_start` is the sample frame the song loops back to (0 loops the whole song). An empty

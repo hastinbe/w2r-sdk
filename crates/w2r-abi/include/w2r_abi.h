@@ -159,7 +159,7 @@ typedef struct W2rEvtGameMode {
 #define W2R_MUSIC_SIDE_HUMAN 1     /* only when the local player is human */
 #define W2R_MUSIC_SIDE_ORC 2
 #define W2R_MUSIC_SONG_MAX 24      /* longest song id, in bytes */
-#define W2R_MUSIC_PLAYLIST_MAX 12  /* most songs in a match playlist */
+#define W2R_MUSIC_PLAYLIST_MAX 64  /* most songs in a match playlist or a context's list (12 before ABI 1.10.0) */
 
 #define W2R_MUSIC_MISSION_NONE 0xFFFFFFFFu /* W2rEvtMusic.mission outside the campaign */
 #define W2R_MUSIC_PLAYLIST_SHUFFLE 1       /* music_set_playlist flag: shuffle the order at each match start */
@@ -818,15 +818,18 @@ typedef struct W2rHost {
        count, W2R_E_UNSUPPORTED when the host has no music support for this game build. Replaces this
        plugin's earlier setting for that context and side. Safe to call from a W2R_EVT_MUSIC_ASK handler. */
     W2rStatus (W2R_CALL *music_set_context)(void *token, uint32_t context, uint32_t side, const W2rStr *songs, uint32_t count);
-    /* Sets the songs played during a match (1 to W2R_MUSIC_PLAYLIST_MAX, human1..6 and orc1..6 in any
-       mix), in order, then round again, for a W2R_MUSIC_SIDE_*; flags is W2R_MUSIC_PLAYLIST_*. count 0
+    /* Sets the songs played during a match (1 to W2R_MUSIC_PLAYLIST_MAX: human1..6 and orc1..6 and the
+       plugin's own songs from music_register_song, in any mix), in order, then round again, for a W2R_MUSIC_SIDE_*; flags is W2R_MUSIC_PLAYLIST_*. count 0
        gives it back to the game. */
     W2rStatus (W2R_CALL *music_set_playlist)(void *token, uint32_t side, const W2rStr *songs, uint32_t count, uint32_t flags);
     /* The context the game is in (W2R_MUSIC_CTX_*, 0 if unknown) and the song id playing (empty if
        none). *song_out is valid until the next call into the host. */
     W2rStatus (W2R_CALL *music_now)(void *token, uint32_t *context_out, W2rStr *song_out);
     /* Appended after music_now (ABI 1.9.0): host->struct_size >= W2R_HOST_MUSIC_FILES_SIZE.
-       Makes one of the game's songs (not "silence") play the WAV file `file` instead, wherever the song
+       Since ABI 1.10.0 `song` may also be an id of the plugin's own (1..W2R_MUSIC_SONG_MAX bytes of
+       a-z 0-9 _ . -, not a game song id or "silence"): that registers a new song for this plugin that
+       music_set_context and music_set_playlist accept by that id (register it first). At most 64 per
+       plugin; an empty file removes it. Otherwise it makes one of the game's songs (not "silence") play the WAV file `file` instead, wherever the song
        is used. `file` is a flat name in the plugin's data folder of a WAV (16-bit PCM), MP3 or OGG Vorbis file,
        mono or stereo, 8000..48000 Hz; loop_start is the sample frame the song loops back to (0: the whole
        song). An empty file gives the game's own song back. */
