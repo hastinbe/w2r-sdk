@@ -1176,6 +1176,35 @@ pub struct W2rHost {
         context_out: *mut u32,
         song_out: *mut W2rStr,
     ) -> W2rStatus,
+
+    // Appended after `music_now` (ABI 1.9.0): check `struct_size >= W2R_HOST_MUSIC_FILES_SIZE`.
+    // The plugin's own song files. Implicit; the host only reads files in the plugin's data folder.
+    /// Makes one of the game's songs (`humanN`, `orcN`, `*_war_room`, `*_victory`, `*_defeat`,
+    /// `disco`; not `"silence"`) play the WAV file `file` instead, wherever the song is used: the
+    /// match playlist, a context, the game's own picks. `file` is a flat name in the plugin's data
+    /// folder (the `fs.data` rules) of an uncompressed 16-bit PCM WAV, mono or stereo, 8000 to 48000
+    /// Hz. `loop_start` is the sample frame the song loops back to (0 loops the whole song). An empty
+    /// `file` gives the game's own song back. The song's own slot keeps its place in the playlists
+    /// and contexts, so a plugin picks where it plays with `music_set_context` and
+    /// `music_set_playlist`. Files are read when the song starts, so replacing a file mid-song waits
+    /// for the next one. `W2R_E_NOT_FOUND` for an unknown song id or a missing file, `W2R_E_INVALID`
+    /// for a bad name, a file that is not a supported WAV or a `loop_start` past its end,
+    /// `W2R_E_UNSUPPORTED` when the host has no music support for this game build.
+    pub music_register_song: unsafe extern "C" fn(
+        token: *mut c_void,
+        song: W2rStr,
+        file: W2rStr,
+        loop_start: u32,
+    ) -> W2rStatus,
+    /// Writes the names of the `.wav` files in the plugin's data folder, sorted, separated by `\n`,
+    /// into `buf` (`cap` bytes, no NUL) and the full length to `*len_out`; `W2R_E_LIMIT` when `cap`
+    /// is too small (`*len_out` is still set).
+    pub music_files: unsafe extern "C" fn(
+        token: *mut c_void,
+        buf: *mut c_char,
+        cap: u32,
+        len_out: *mut u32,
+    ) -> W2rStatus,
 }
 
 /// `W2rCardBadge`: one label on one command button.
@@ -1681,7 +1710,10 @@ pub const W2R_HOST_CARD_BADGE_SIZE: u32 =
 pub const W2R_HOST_EXTENSION_SIZE: u32 =
     (core::mem::offset_of!(W2rHost, extension_active) + core::mem::size_of::<usize>()) as u32;
 /// `struct_size` of a host that also has the `music_*` calls.
-pub const W2R_HOST_MUSIC_SIZE: u32 = core::mem::size_of::<W2rHost>() as u32;
+pub const W2R_HOST_MUSIC_SIZE: u32 =
+    (core::mem::offset_of!(W2rHost, music_now) + core::mem::size_of::<usize>()) as u32;
+/// `struct_size` of a host that also has `music_register_song` and `music_files`.
+pub const W2R_HOST_MUSIC_FILES_SIZE: u32 = core::mem::size_of::<W2rHost>() as u32;
 
 // Mirrors tests/abi_layout.c. Keep both in sync.
 const _: () = {
@@ -1731,6 +1763,7 @@ mod tests {
         assert_eq!(W2R_HOST_CARD_BADGE_SIZE, 224);
         assert_eq!(W2R_HOST_EXTENSION_SIZE, 228);
         assert_eq!(W2R_HOST_MUSIC_SIZE, 244);
+        assert_eq!(W2R_HOST_MUSIC_FILES_SIZE, 252);
         assert_eq!(W2R_EVT_MUSIC, 18);
         assert_eq!(W2R_EVT_MUSIC_ASK, 19);
         assert_eq!(W2R_EVT_EXTENSIONS, 17);
@@ -1768,7 +1801,7 @@ mod tests {
         assert_eq!(size_of::<W2rPlugin>(), 40);
         assert_eq!(size_of::<W2rUi>(), 88);
         assert_eq!(W2R_UI_TEXT_EDIT_SIZE, 64);
-        assert_eq!(size_of::<W2rHost>(), 480);
+        assert_eq!(size_of::<W2rHost>(), 496);
         assert_eq!(size_of::<W2rCardBadge>(), 32);
         assert_eq!(size_of::<W2rOverlay>(), 80);
         assert_eq!(W2R_HOST_MAP_FOLDER_SIZE, 192);

@@ -825,6 +825,15 @@ typedef struct W2rHost {
     /* The context the game is in (W2R_MUSIC_CTX_*, 0 if unknown) and the song id playing (empty if
        none). *song_out is valid until the next call into the host. */
     W2rStatus (W2R_CALL *music_now)(void *token, uint32_t *context_out, W2rStr *song_out);
+    /* Appended after music_now (ABI 1.9.0): host->struct_size >= W2R_HOST_MUSIC_FILES_SIZE.
+       Makes one of the game's songs (not "silence") play the WAV file `file` instead, wherever the song
+       is used. `file` is a flat name in the plugin's data folder of an uncompressed 16-bit PCM WAV, mono
+       or stereo, 8000..48000 Hz; loop_start is the sample frame the song loops back to (0: the whole
+       song). An empty file gives the game's own song back. */
+    W2rStatus (W2R_CALL *music_register_song)(void *token, W2rStr song, W2rStr file, uint32_t loop_start);
+    /* The .wav file names in the plugin's data folder, sorted, separated by '\n', into buf (cap bytes,
+       no NUL); *len_out is the full length. W2R_E_LIMIT when cap is too small. */
+    W2rStatus (W2R_CALL *music_files)(void *token, char *buf, uint32_t cap, uint32_t *len_out);
 } W2rHost;
 
 #define W2R_HOST_CREATE_UI_SIZE (offsetof(W2rHost, create_map_select) + sizeof(void *))
@@ -846,7 +855,8 @@ typedef struct W2rHost {
 #define W2R_HOST_OVERLAY_DRAW_SIZE (offsetof(W2rHost, overlay_draw_register) + sizeof(void *))
 #define W2R_HOST_CARD_BADGE_SIZE (offsetof(W2rHost, game_setting_set) + sizeof(void *))
 #define W2R_HOST_EXTENSION_SIZE (offsetof(W2rHost, extension_active) + sizeof(void *))
-#define W2R_HOST_MUSIC_SIZE ((uint32_t)sizeof(W2rHost))
+#define W2R_HOST_MUSIC_SIZE ((uint32_t)(offsetof(W2rHost, music_now) + sizeof(void *)))
+#define W2R_HOST_MUSIC_FILES_SIZE ((uint32_t)sizeof(W2rHost))
 
 /* ---- plugin table: returned by the plugin ---------------------------------------------- */
 typedef struct W2rPlugin {

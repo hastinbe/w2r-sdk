@@ -33,6 +33,7 @@ CHECK(W2R_HOST_OVERLAY_DRAW_SIZE == offsetof(W2rHost, overlay_draw_register) + s
 CHECK(W2R_HOST_OVERLAY_DRAW_SIZE > W2R_HOST_MAP_PATH_SIZE);
 CHECK(W2R_HOST_MUSIC_SIZE == sizeof(W2rHost));
 CHECK(W2R_HOST_MUSIC_SIZE == offsetof(W2rHost, music_now) + sizeof(void *));
+CHECK(W2R_HOST_MUSIC_FILES_SIZE == offsetof(W2rHost, music_files) + sizeof(void *));
 CHECK(W2R_HOST_MUSIC_SIZE > W2R_HOST_EXTENSION_SIZE);
 CHECK(W2R_EVT_MUSIC == 18);
 CHECK(W2R_MUSIC_CTX_DEFEAT == 5 && W2R_MUSIC_SIDE_ORC == 2);
