@@ -376,6 +376,7 @@ to every selected unit, in selection order.
 | `act.comment` | `text` | nothing | – |
 | `act.text` | `text`, `colour`: `default` / `yellow` = `default`, `seconds` (1–60) = 8 | TXT-02 | W |
 | `act.briefing` | `title` (Text)?, `text`, `background` | BRF-02 | C |
+| `act.nextScenario` | `map` (string) | NXT-01 | – |
 | `act.switch` | `switch`, `do`: `set` / `clear` / `toggle` / `random` | changes the switch; `random` sets it to `next() & 1` | – |
 | `act.var` | `var`, `player`?, `mod`, `n` (Int) | changes the variable (VAR-02) | – |
 | `act.var.copy` | `var`, `player`?, `from` | sets the variable from one of: `{"var", "player"?}`; `{"random": [lo, hi]}` (`lo <= hi`, in the variable's range; `lo + next() % (hi - lo + 1)` computed in 64 bits); `{"mem", "player"?}`; `{"count": Units}` (how many are selected); `{"unit": UnitRef, "field": "hp" / "mana" / "x" / "y" / "type" / "owner"}` | R |
@@ -394,6 +395,10 @@ to every selected unit, in selection order.
   mission's briefing; the match starts when the player continues. `act.briefing` shows a briefing during a
   single-player match and pauses the game until the player continues. In a networked match neither is shown and
   `act.briefing` does nothing; game state is the same either way.
+- NXT-01 `act.nextScenario` names the map to load after a single-player victory: a file name (1–64 bytes, no
+  path separators, ending in `.pud`) in the same folder as the current map. The last one set before victory wins.
+  After the victory screen the game loads that map as a new match, as a campaign does; when the file is missing it
+  returns to the menu. In a networked match it does nothing, and on defeat it has no effect.
 
 ### 9.2 Units and resources
 
@@ -522,7 +527,7 @@ The engine is a native W2R Mod Loader plugin built on this SDK's ABI ([abi.md](a
 | 7 | How a plugin declares a map extension; whether lobby map sharing and recordings carry the whole file, `TRIG` included | LDR-11, RUN-11 |
 | 8 | Blocking saves on `0x14` maps | RUN-10 |
 | 9 | In game: a `0x14` map without the engine is left out of the map list and refused in a lobby; the loader's map browser does the same | PUD-01 |
-| 10 | The campaign briefing screen: how to show it with custom text, the background list, and pausing for it mid-match | BRF-01, BRF-02 |
+| 10 | The campaign briefing screen: how to show it with custom text, the background list, and pausing for it mid-match; loading a custom map after the victory screen | BRF-01, BRF-02, NXT-01 |
 | 11 | Loader symbols: alliance and shared-vision tables, reveal, transform, allowed units/upgrades/spells tables, terrain removal | §9.2 |
 
 ## 14. Not in v1
@@ -534,7 +539,7 @@ The engine is a native W2R Mod Loader plugin built on this SDK's ABI ([abi.md](a
 - Raw memory by address; changing unit type data during play.
 - StarCraft blocks left out on purpose: Deaths, Set deaths, Score, Set score (variables replace them); Command the
   least, Most/Least kills, Most/Least resources, Highest/Lowest score (rare; a variable does it); Draw, Pause game,
-  Mute, Set next scenario, Set doodad state, shields, hangar, debug mode, mission objectives.
+  Mute, Set doodad state, shields, hangar, debug mode, mission objectives.
 
 ---
 
@@ -553,6 +558,7 @@ The engine is a native W2R Mod Loader plugin built on this SDK's ABI ([abi.md](a
 | Always (22), Never (23) | `cond.always`, `cond.never` |
 | Victory (1), Defeat (2), Preserve trigger (3), Wait (4), Comment (47) | `act.victory`, `act.defeat`, `act.preserve`, `act.wait`, `act.comment` |
 | Display text message (9) | `act.text` |
+| Set next scenario (59) | `act.nextScenario` |
 | Kill unit (22), at location (23) | `act.kill` |
 | Remove unit (24), at location (25) | `act.remove` |
 | Move location (38), Move unit (39) | `act.location`, `act.move` |
