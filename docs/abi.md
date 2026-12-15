@@ -294,13 +294,13 @@ most `W2R_MUSIC_SONG_MAX` bytes). `music_songs(token, out, cap, count_out)` list
   `host->struct_size >= W2R_HOST_MUSIC_FILES_SIZE`, ABI 1.9.0): makes one of the game's songs play your own
   WAV file instead, wherever that song is used (a match playlist, a context, the game's own picks). `file` is a
   flat name in the plugin's data folder (the `fs.data` rules; nothing outside it is read) of an
-  uncompressed 16-bit PCM WAV, mono or stereo, 8000 to 48000 Hz. `loop_start` is the sample frame the song
+  WAV (uncompressed 16-bit PCM), MP3 or OGG Vorbis file, mono or stereo, 8000 to 48000 Hz; MP3 and OGG are decoded once into a cache the host keeps, so they are far smaller to ship than WAVs. `loop_start` is the sample frame the song
   loops back to, 0 for the whole song. An empty `file` gives the game's own song back. The song keeps its
   slot, so you choose where it plays with `music_set_context` and `music_set_playlist`; a
   song id used by a menu or briefing plays your file there too. `W2R_E_NOT_FOUND` for an unknown song or a
   missing file, `W2R_E_INVALID` for a bad name, an unsupported file or a `loop_start` past the end.
   The file is opened when the song starts, so a change waits for the next song.
-- `music_files(token, buf, cap, len_out)`: the `.wav` names in the plugin's data folder, sorted, separated by
+- `music_files(token, buf, cap, len_out)`: the `.wav`, `.mp3` and `.ogg` names in the plugin's data folder, sorted, separated by
   `\n`, so a plugin can offer whatever the player put there.
 
 When two plugins set the same context, or register the same song, the later one wins. A plugin's settings go away when it unloads.

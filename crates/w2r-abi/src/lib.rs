@@ -1182,8 +1182,8 @@ pub struct W2rHost {
     /// Makes one of the game's songs (`humanN`, `orcN`, `*_war_room`, `*_victory`, `*_defeat`,
     /// `disco`; not `"silence"`) play the WAV file `file` instead, wherever the song is used: the
     /// match playlist, a context, the game's own picks. `file` is a flat name in the plugin's data
-    /// folder (the `fs.data` rules) of an uncompressed 16-bit PCM WAV, mono or stereo, 8000 to 48000
-    /// Hz. `loop_start` is the sample frame the song loops back to (0 loops the whole song). An empty
+    /// folder (the `fs.data` rules) of a WAV (uncompressed 16-bit PCM), an MP3 or an OGG Vorbis file, mono or
+    /// stereo, 8000 to 48000 Hz (MP3 and OGG are decoded once into a cache the host keeps). `loop_start` is the sample frame the song loops back to (0 loops the whole song). An empty
     /// `file` gives the game's own song back. The song's own slot keeps its place in the playlists
     /// and contexts, so a plugin picks where it plays with `music_set_context` and
     /// `music_set_playlist`. Files are read when the song starts, so replacing a file mid-song waits
