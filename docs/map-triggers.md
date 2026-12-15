@@ -141,11 +141,11 @@ How arguments are written. An argument is required unless it has a default (`= �
 | `UnitFilter` | number or string | a `UnitType`, or `any`, `men`, `buildings`, `workers` (the game's unit type flags) |
 | `Location` | number | 0 (Anywhere) or a defined location id |
 | `Cmp` | string | `atLeast`, `atMost`, `exactly` |
-| `Mod` | string | `set`, `add`, `subtract` |
+| `Mod` | string | `set`, `add`, `subtract`, `multiply`, `divide`, `mod` (VAR-02) |
 | `Resource` | string | `gold`, `lumber`, `oil`, `all` (conditions: the sum; actions: each of the three) |
 | `Count` | number | 0 = all, else 1–255 |
 | `Ticks` | number | 0 to 2^31-1 |
-| `Int` | number | 0 to 2^32-1; for a signed variable -2^31 to 2^31-1 |
+| `Int` | number or object | 0 to 2^32-1 (signed variable: -2^31 to 2^31-1), or a value reference (NUM-01) |
 | `Text` | string | printable ASCII (0x20–0x7E), at most 199 bytes after placeholders (TXT-01) |
 | `Switch` | number | 1–256 |
 | `Var` | string | a declared variable |
@@ -156,6 +156,8 @@ How arguments are written. An argument is required unless it has a default (`= �
   `Allies` (in the game, not `current`, allied with `current` in the game's alliance table), `Foes` (in the game,
   not `current`, not allied), `Humans` (in the game, controller human), `Computers` (in the game, controller
   computer).
+- NUM-01 Any `Int` or `Count` argument may be `{"var": Var, "player"?: Player}` instead of a number: the
+  variable's value when the block runs. For `Count` it is clamped to 0–255; for `Ticks`, to its range.
 - PLY-02 `Neutral` where a per-player variable or a per-player memory value is meant is `bad_value`.
 - TXT-01 Placeholders: `{name}` is a global variable, or a per-player one for `current`; `{name:P1}`…`{name:P8}`
   names the player. Printed in decimal, signed variables with `-`. `{{` and `}}` are braces. An undeclared name
@@ -226,6 +228,7 @@ section length.
 | top | `format` | string | `"war2-triggers"` |
 | top | `cycleTicks` | number | 1–255, default 1 |
 | top | `gameRules` | string | `"off"` (default) or `"keep"` |
+| top | `briefing` | object | optional: `title`?, `text`, `background` (BRF-01) |
 | top | `requires` | array | optional features the document uses (OPT-01), distinct, default empty |
 | top | `locations`, `switches`, `vars`, `unitVars` | array | default empty |
 | top | `triggers` | array | 1 to 2,048 |
@@ -273,23 +276,29 @@ section length.
 ## 6. Variables, switches, timer
 
 - VAR-01 Switches 1–256 start cleared. Their names are for editors.
-- VAR-02 Unsigned variables: `add` wraps modulo 2^32, `subtract` stops at 0. Signed (i32): both wrap; comparisons
-  are signed.
+- VAR-02 Unsigned variables: `add` and `multiply` wrap modulo 2^32, `subtract` stops at 0. Signed (i32): all wrap;
+  comparisons are signed. `divide` truncates toward zero and `mod` takes the sign of the dividend; both leave the
+  value unchanged when `n` is 0. `multiply`, `divide` and `mod` apply to variables only (`bad_value` elsewhere).
 - VAR-03 A per-player variable takes `player`: a `Player` in conditions, `Players` in actions (every player in the
   set changes). A global variable takes no `player` (`unknown_field`).
 - VAR-04 A game value written by an action (`act.mem`, `act.mana`, `act.mine`, `act.resources`) is read unsigned
   and the result is clamped to the value's size (for example 0–255 for 1 byte).
-- VAR-05 The countdown is the optional feature `timer` (OPT-01). `act.timer` with result 0 stops the countdown. The countdown is 0 until set. It is shown while
+- VAR-05 The countdown is the optional feature `timer` (OPT-01). `act.timer` with result 0 stops it. The
+  countdown is 0 until set. It is shown while
   `timer > 0`, paused or not (LDR-07).
 
 ## 7. Units
 
 - UNI-01 A **selection** (`Units`) is `{"var": …, "player"?}` (that unit, or none when the variable is empty) or
   `{"count": Count = 0, "unit": UnitFilter, "player": Players, "location": Location = 0}`: living units (not
-  dying) owned by those players, matching the filter, in the location, in unit-array order, the first `count`.
+  dying) owned by those players, matching the filter, in the location, passing every `where` filter (UNI-04), in
+  unit-array order, the first `count`.
 - UNI-02 Conditions count **finished** units only. Actions act on every selected unit, finished or not.
 - UNI-03 A unit's position is its tile (top-left of its footprint). Hit point percent is `floor(hp * 100 / max)`;
   setting a percent sets `max(1, floor(max * n / 100))`.
+- UNI-04 `where` (optional, at most 8) narrows a selection. Each filter is one of: `{"hp": Cmp, "n": Int,
+  "percent"?: bool}`; `{"mana": Cmp, "n": Int}`; `{"finished": bool}`; `{"carrying": "gold" / "lumber" /
+  "any" / "none"}` (workers' cargo); `{"type": UnitFilter}`. They are applied in order before `count`.
 - UV-01 A unit variable holds `(slot, serial)`: the unit's index in the game's unit array and its creation serial.
   It holds a unit while that slot's unit is alive and has that serial; otherwise it is empty. A change of owner
   does not empty it.
@@ -315,6 +324,7 @@ an engine need not implement them.
 | `timer` | `cond.timer`, `act.timer`, `act.timer.pause`, `act.timer.resume` | the game has no countdown timer; the engine draws it as loader HUD text (LDR-07) |
 | `invincible` | `act.invincible` | the game has no invincible units; needs a unit flag that may not exist (§13) |
 | `commandMost` | `cond.commandMost` | a StarCraft king-of-the-hill idiom; rare in Warcraft II maps |
+| `terrain` | `act.terrain` | changing the map during play touches pathing and the minimap; engines may leave it out |
 
 - OPT-01 A document lists in `requires` every feature whose blocks it uses. A block of a feature not listed is
   `bad_value`. A listed feature the engine does not implement fails the load (`unsupported`).
@@ -348,6 +358,7 @@ an engine need not implement them.
 | `cond.unit.hp` | `unit` (UnitRef), `cmp`, `n` (Int), `percent` (bool) = false | its hit points (or percent, UNI-03) compare to `n` | R |
 | `cond.unit.mana` | `unit` (UnitRef), `cmp`, `n` (Int) | its mana compares to `n` | R |
 | `cond.unit.same` | `unit`, `other` (UnitRef) | both hold the same unit | – |
+| `cond.allied` | `player` (Player), `with` (Players), `mutual` (bool) = false | `player` treats every one of `with` as an ally (and, when `mutual`, they all treat `player` as one) | R |
 
 ## 9. Actions
 
@@ -363,7 +374,8 @@ to every selected unit, in selection order.
 | `act.preserve` | | `t.preserved = true` | – |
 | `act.wait` | `n` (Ticks) | §2 `exec(act.wait)` | – |
 | `act.comment` | `text` | nothing | – |
-| `act.text` | `text`, `colour`: `default` / `yellow` = `default` | TXT-02 | W |
+| `act.text` | `text`, `colour`: `default` / `yellow` = `default`, `seconds` (1–60) = 8 | TXT-02 | W |
+| `act.briefing` | `title` (Text)?, `text`, `background` | BRF-02 | C |
 | `act.switch` | `switch`, `do`: `set` / `clear` / `toggle` / `random` | changes the switch; `random` sets it to `next() & 1` | – |
 | `act.var` | `var`, `player`?, `mod`, `n` (Int) | changes the variable (VAR-02) | – |
 | `act.var.copy` | `var`, `player`?, `from` | sets the variable from one of: `{"var", "player"?}`; `{"random": [lo, hi]}` (`lo <= hi`, in the variable's range; `lo + next() % (hi - lo + 1)` computed in 64 bits); `{"mem", "player"?}`; `{"count": Units}` (how many are selected); `{"unit": UnitRef, "field": "hp" / "mana" / "x" / "y" / "type" / "owner"}` | R |
@@ -372,9 +384,16 @@ to every selected unit, in selection order.
 | `act.location` | `location` (1–255), `to` (Units) | LOC-03, on the first selected unit; nothing when none | R |
 
 - TXT-02 `act.text` acts only on the machine whose local player is `current`, not for an observer and not in
-  playback. It puts the text on the game's message line for 8 seconds of wall-clock time; a newer text replaces it.
+  playback. It puts the text on the game's message line for `seconds` of wall-clock time; a newer text replaces it.
   The game's own messages take the line first, and the engine puts its text back when the line is free and time
-  is left. It is the only local action in v1 (with the timer display) and changes no game state.
+  is left. It is a local action (with `act.briefing` and the timer display) and changes no game state.
+- BRF-01 A briefing uses the game's campaign briefing screen: `title` at the top, `text` (printable ASCII and
+  newlines, at most 2,000 bytes, placeholders as TXT-01) in the scrolling panel, and the chosen `background`:
+  `human`, `orc`, `humanExpansion`, `orcExpansion` (the campaign briefing backgrounds; list to confirm, §13).
+- BRF-02 The document's `briefing` is shown before the first game step of a single-player match, as a campaign
+  mission's briefing; the match starts when the player continues. `act.briefing` shows a briefing during a
+  single-player match and pauses the game until the player continues. In a networked match neither is shown and
+  `act.briefing` does nothing; game state is the same either way.
 
 ### 9.2 Units and resources
 
@@ -396,6 +415,12 @@ to every selected unit, in selection order.
 | `act.uvar.set` | `var` (UnitRef), `pick`, `units` | UV-05 | R |
 | `act.uvar.copy` | `var`, `from` (UnitRef) | copies the reference | – |
 | `act.uvar.clear` | `var` (UnitRef) | empties it | – |
+| `act.transform` | `units`, `to` (UnitType) | changes each unit's type through the game's own transform, keeping owner, place and hit point percent | C |
+| `act.alliance` | `player` (Players), `with` (Players), `do`: `ally` / `enemy`, `mutual` (bool) = true | sets how each of `player` treats each of `with` (both ways when `mutual`) | W/C |
+| `act.vision` | `player` (Players), `with` (Players), `do`: `share` / `unshare`, `mutual` (bool) = true | shares `player`'s vision with `with` (both ways when `mutual`) | W/C |
+| `act.reveal` | `players` (Players), `location` | reveals the location's tiles (explored and seen this moment) for those players | C |
+| `act.allow` | `player` (Players), `what`: `unit` / `upgrade` / `spell`, `id`, `allow` (bool) | changes whether the player may build the unit, research the upgrade, or use the spell (`spell` with `allow` true also counts it as researched) | W |
+| `act.terrain` | `location`, `remove`: `trees` / `rocks` / `walls` | clears that terrain in the location, as if chopped or destroyed (optional feature `terrain`) | C |
 
 ### 9.3 Spells
 
@@ -432,7 +457,7 @@ Synced game state, by name. All are per player except where marked.
 Nothing about triggers crosses the network; every machine must compute the same result.
 
 - DET-01 Inputs are only the document, synced game state (units, resources, counters, players, alliances) and
-  engine state built from them. Never the local player (except TXT-02), the screen, the selection, the mouse, the
+  engine state built from them. Never the local player (except TXT-02, BRF-02), the screen, the selection, the mouse, the
   wall clock (except TXT-02's display time), frame times, files or plugin settings.
 - DET-02 Order is fixed: players 0–7, document order, unit-array order. No hash-map iteration, pointer value or
   floating point decides anything.
@@ -497,13 +522,15 @@ The engine is a native W2R Mod Loader plugin built on this SDK's ABI ([abi.md](a
 | 7 | How a plugin declares a map extension; whether lobby map sharing and recordings carry the whole file, `TRIG` included | LDR-11, RUN-11 |
 | 8 | Blocking saves on `0x14` maps | RUN-10 |
 | 9 | In game: a `0x14` map without the engine is left out of the map list and refused in a lobby; the loader's map browser does the same | PUD-01 |
+| 10 | The campaign briefing screen: how to show it with custom text, the background list, and pausing for it mid-match | BRF-01, BRF-02 |
+| 11 | Loader symbols: alliance and shared-vision tables, reveal, transform, allowed units/upgrades/spells tables, terrain removal | §9.2 |
 
 ## 14. Not in v1
 
 - Kill counts by unit type (needs a unit-death hook).
 - For-each-unit loops, unit groups, if/else, arrays, expressions, unit-variable text placeholders.
 - Saving and loading engine state.
-- Sound, center view, minimap ping, transmission, portraits, AI scripts, alliances, leader boards.
+- Sound, center view, minimap ping, transmission, portraits, AI scripts, leader boards, briefings in networked matches.
 - Raw memory by address; changing unit type data during play.
 - StarCraft blocks left out on purpose: Deaths, Set deaths, Score, Set score (variables replace them); Command the
   least, Most/Least kills, Most/Least resources, Highest/Lowest score (rare; a variable does it); Draw, Pause game,
