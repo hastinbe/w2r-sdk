@@ -123,7 +123,7 @@ settle(results):
 - RUN-08 `cycleTicks` (1–255) sets the cycle interval. A Wait or the timer reaching 0 runs a cycle on that step.
 - RUN-09 **Game rules**: with `gameRules` `"off"`, the game's own victory and defeat evaluation is disabled for
   the match; only triggers and leaving players end it. With `"keep"` it runs as well.
-- RUN-10 **Saving** is disabled in a match on a `0x14` map.
+- RUN-10 **Saving**: §10.2.
 - RUN-11 **Replays**: the engine runs in playback exactly as in the match. Local display (`act.text`, the timer)
   is not shown in playback.
 
@@ -457,7 +457,9 @@ Synced game state, by name. All are per player except where marked.
 
 ---
 
-## 10. Determinism
+## 10. Multiplayer and saving
+
+### 10.1 Determinism
 
 Nothing about triggers crosses the network; every machine must compute the same result.
 
@@ -470,6 +472,34 @@ Nothing about triggers crosses the network; every machine must compute the same 
   seeded at RUN-02 from the game's synced random seed (0 becomes 1). Only trigger actions call `next()`; the
   game's own generator is never used.
 - DET-04 The engine cannot see when a machine diverges. The game flags out-of-sync turns itself (LDR-09).
+- DET-05 `onStep` must run for the same simulation steps, with the same `ticks`, on every machine: it hooks the
+  simulation step, never a render or UI frame (open question 12).
+
+### 10.2 Saving
+
+The game's save file holds only the game's own state. Engine state (§1) is not in it, so a save restored without
+it would run the triggers from wrong state. An engine implements one of two levels:
+
+- SAV-01 **Level 1** (minimum): saving is disabled in a match on a `0x14` map (the save option is unavailable).
+- SAV-02 **Level 2**: engine state is saved and loaded with the game. A level 2 engine follows SAV-03 to SAV-08.
+- SAV-03 Saved: the trigger document's exact bytes; for each trigger copy `running`, `preserved`, `done`, `pc`;
+  `wait`, `waitOwner` (as the copy's index in its list), `timer`, `timerPaused`, `elapsed`, `cycleIn`, switches,
+  variables, unit variables (`slot`, `serial`), location rectangles, `rng`, `finished`, the next scenario
+  (NXT-01). Not saved: `results` (empty between cycles), queued host calls, anything local (TXT-02, BRF-02).
+- SAV-04 Format: `"W2TS"`, u16 version (1), u16 flags (0), u32 length `n`, then `n` bytes of UTF-8 JSON
+  `{"doc": <document>, "state": {…}}` with the keys of SAV-03 by their §1 names, plus `"save"`: the SHA-256 (hex)
+  of the game's save data it belongs to.
+- SAV-05 Where: appended to the game's save file if the game loads a save with trailing data (open question 8);
+  otherwise a file beside it, same name plus `.w2ts`. Either way the engine writes it in the same save operation.
+- SAV-06 Loading a save of a `0x14` map with no engine state, or with a `save` hash that does not match, fails
+  with a message; the game is never resumed without its trigger state. The document comes from the state, not
+  from the map file, so a changed map cannot break a save.
+- SAV-07 Unit variables stay valid only if the game restores every unit to the same slot with the same creation
+  serial (open question 8). If it does not, the engine stores each held unit's position, type and owner instead
+  and re-finds it on load; a unit not found is empty.
+- SAV-08 Multiplayer saves (if the game has them): every machine saves its own state at the same step. Because
+  the state is deterministic the files are equal; on load each machine uses its own. The engine cannot check that
+  they match (DET-04).
 
 ## 11. Loader plugin
 
@@ -525,16 +555,16 @@ The engine is a native W2R Mod Loader plugin built on this SDK's ABI ([abi.md](a
 | 5 | The game's synced random seed, alliance table, slot-in-use and leave state | DET-03, PLY-01, RUN-04 |
 | 6 | Ticks per second at each game speed, for the timer display and editors that show seconds | LDR-07 |
 | 7 | How a plugin declares a map extension; whether lobby map sharing and recordings carry the whole file, `TRIG` included | LDR-11, RUN-11 |
-| 8 | Blocking saves on `0x14` maps | RUN-10 |
+| 8 | Saving: how to disable the save option (level 1); whether the game loads a save with trailing data; whether loading restores units to the same slots and creation serials; whether the game has multiplayer saves | SAV-01, SAV-05, SAV-07, SAV-08 |
 | 9 | In game: a `0x14` map without the engine is left out of the map list and refused in a lobby; the loader's map browser does the same | PUD-01 |
 | 10 | The campaign briefing screen: how to show it with custom text, the background list, and pausing for it mid-match; loading a custom map after the victory screen | BRF-01, BRF-02, NXT-01 |
 | 11 | Loader symbols: alliance and shared-vision tables, reveal, transform, allowed units/upgrades/spells tables, terrain removal | §9.2 |
+| 12 | Multiplayer: which hook runs once per simulation step with the same tick count on every machine; how the game detects and reports desyncs; what happens to the engine when a player drops mid-match | DET-05, DET-04, RUN-04 |
 
 ## 14. Not in v1
 
 - Kill counts by unit type (needs a unit-death hook).
 - For-each-unit loops, unit groups, if/else, arrays, expressions, unit-variable text placeholders.
-- Saving and loading engine state.
 - Sound, center view, minimap ping, transmission, portraits, AI scripts, leader boards, briefings in networked matches.
 - Raw memory by address; changing unit type data during play.
 - StarCraft blocks left out on purpose: Deaths, Set deaths, Score, Set score (variables replace them); Command the
