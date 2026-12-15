@@ -831,7 +831,7 @@ typedef struct W2rHost {
        mono or stereo, 8000..48000 Hz; loop_start is the sample frame the song loops back to (0: the whole
        song). An empty file gives the game's own song back. */
     W2rStatus (W2R_CALL *music_register_song)(void *token, W2rStr song, W2rStr file, uint32_t loop_start);
-    /* The .wav file names in the plugin's data folder, sorted, separated by '\n', into buf (cap bytes,
+    /* The .wav, .mp3 and .ogg file names in the plugin's data folder, sorted, separated by '\n', into buf (cap bytes,
        no NUL); *len_out is the full length. W2R_E_LIMIT when cap is too small. */
     W2rStatus (W2R_CALL *music_files)(void *token, char *buf, uint32_t cap, uint32_t *len_out);
 } W2rHost;
