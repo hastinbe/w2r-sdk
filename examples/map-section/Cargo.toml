@@ -1,10 +1,10 @@
 [package]
 name = "example-map-section"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.85"
 publish = false
-description = "Example native plugin: reading its own section from a map and refusing a map it cannot run"
+description = "Example native plugin: reading its own section from a map, refusing a map it cannot run, and counting the game steps"
 
 [lib]
 name = "example_map_section"

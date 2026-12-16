@@ -98,7 +98,8 @@ enum {
     W2R_EVT_EXTENSIONS = 17,    /* payload W2rEvtExtensions; the map extensions in force for the next match changed */
     W2R_EVT_MUSIC = 18,         /* payload W2rEvtMusic; the music context or the song playing changed */
     W2R_EVT_MUSIC_ASK = 19,     /* payload W2rEvtMusic; the game is about to pick a song: last chance to set rules */
-    W2R_EVT_MAP_SECTION = 20    /* payload W2rEvtMapSection; needs game.sim; a map with a section this plugin declared is loading */
+    W2R_EVT_MAP_SECTION = 20,   /* payload W2rEvtMapSection; needs game.sim; a map with a section this plugin declared is loading */
+    W2R_EVT_SIM_STEP = 21       /* payload W2rEvtSimStep; needs game.sim; the game ran one step of the simulation */
 };
 
 typedef struct W2rEvent {
@@ -177,6 +178,16 @@ typedef struct W2rEvtMapSection {
     const uint8_t *data;
     uint32_t len;
 } W2rEvtMapSection;
+
+/* Payload of W2R_EVT_SIM_STEP. */
+typedef struct W2rEvtSimStep {
+    uint32_t struct_size;
+    uint32_t step;          /* steps of this match so far, this one included: 1 for the first */
+    uint32_t cycle;         /* the game's own cycle counter after this step */
+    uint32_t flags;         /* reserved, 0 */
+    uint8_t local_player;   /* 0 to 7; for display only */
+    uint8_t reserved[3];
+} W2rEvtSimStep;
 
 typedef struct W2rEvtMusic {
     uint32_t struct_size;

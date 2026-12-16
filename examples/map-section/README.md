@@ -1,7 +1,7 @@
 # Map section (example)
 
 A native plugin that reads its own section from a map. **Draft:** the calls it uses (ABI 1.11.0,
-core 2.314.0) are not released yet and may change.
+core 2.315.0) are not released yet and may change.
 
 What it shows:
 
@@ -13,6 +13,9 @@ What it shows:
 - When a `VER` 20 map loads, the handler gets the section's bytes, checks the 12-byte header
   ([map-triggers.md](../../docs/map-triggers.md)) and calls `map_load_fail(code, detail)` for a map it
   cannot run. The game then goes back to the title screen and shows the reason.
+
+- It also subscribes to `W2R_EVT_SIM_STEP` and counts the steps of a match on a map it accepted, with a log
+  line for the first step and every 500th. That event is where an engine checks its triggers.
 
 The host has already refused a map whose section is missing, there twice or over `max_bytes`, so the
 handler never sees those.

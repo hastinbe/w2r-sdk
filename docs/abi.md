@@ -327,6 +327,42 @@ Not built yet: a check-only call when a host picks a map (today the plugin is as
 flags that tell a networked match or a recording, the map's name, the lobby rule that every player has the
 same plugin, and map sharing for tags other than `TRIG`. See `examples/map-section`.
 
+## The game step
+
+**Draft (ABI 1.11.0, core 2.315.0, not released).** May change until the first plugin ships with it.
+
+```c
+typedef struct W2rEvtSimStep {
+    uint32_t struct_size;
+    uint32_t step;          /* steps of this match so far, this one included: 1 for the first */
+    uint32_t cycle;         /* the game's own cycle counter after this step */
+    uint32_t flags;         /* reserved, 0 */
+    uint8_t local_player;   /* 0 to 7; for display only */
+    uint8_t reserved[3];
+} W2rEvtSimStep;
+```
+
+`W2R_EVT_SIM_STEP` (21, needs `game.sim`) is sent after each step of the simulation: once each time the game
+has run its own unit update, on the main thread, in a match and in a recording. It is not sent while the game
+is paused, because the game runs no step then. A step has no fixed length: how many run in a second depends on
+the game speed.
+
+- `step` starts at 1 for the first step of a match and goes up by one an event. `cycle` is the game's own
+  counter, for comparing with what other game functions report.
+- Subscribers are called in the order their plugins loaded.
+- The host installs the step hook only when a plugin with `game.sim` is loaded.
+- Inside the handler the plugin may read and change game state through game functions and values found by
+  symbol name (`symbol_lookup`, with `hooks.raw`). `local_player` is for display: a decision about game state
+  that depends on it differs between machines and breaks sync.
+- Do not use `units_query`, `order_issue`, `peer_send` or `chat_send` to decide or change game state from the
+  handler: they are filtered by fog, go through the network, or differ between machines. The host does not
+  stop you yet.
+- If the host cannot deliver a step (it is in the middle of another plugin call), the step is lost and the
+  host logs an error once. This has not been seen to happen.
+
+Not built yet: the flags for a networked match and a recording, a step count that is kept across a saved
+game, and the state digest that catches two machines going apart.
+
 ## Game music
 
 Appended after `extension_active` (`host->struct_size >= W2R_HOST_MUSIC_SIZE`, ABI 1.8.0). Implicit, no
@@ -574,6 +610,7 @@ messages per second has the excess dropped before any plugin sees them.
 | `W2R_EVT_EXTENSIONS` 17 | `W2rEvtExtensions` | none | the map extensions in force for the next match changed (see "Map extensions in force"); `ids` are the manifests' ids |
 
 | `W2R_EVT_MAP_SECTION` 20 | `W2rEvtMapSection` | `game.sim` | draft: the game is loading a map that holds a section this plugin declared (see "Map sections") |
+| `W2R_EVT_SIM_STEP` 21 | `W2rEvtSimStep` | `game.sim` | draft: the game ran one step of the simulation (see "The game step") |
 
 `subscribe` for an event whose capability is not approved returns `W2R_E_DENIED`. New events are
 only added, with new ids.

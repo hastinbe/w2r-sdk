@@ -123,6 +123,9 @@ pub const W2R_EVT_MUSIC_ASK: W2rEventId = 19;
 /// payload W2rEvtMapSection: the game is loading a map that holds a section this plugin declared
 /// (`map_sections`). Needs `game.sim`. Call `map_load_fail` from the handler to refuse the map.
 pub const W2R_EVT_MAP_SECTION: W2rEventId = 20;
+/// payload W2rEvtSimStep: the game ran one step of the simulation (docs/abi.md, "The game step").
+/// Needs `game.sim`.
+pub const W2R_EVT_SIM_STEP: W2rEventId = 21;
 /// `W2rEvtMusic::mission` outside the campaign.
 pub const W2R_MUSIC_MISSION_NONE: u32 = 0xFFFF_FFFF;
 /// `music_set_playlist` flag: shuffle the order at each match start.
@@ -305,6 +308,22 @@ pub struct W2rEvtMapSection {
     pub ver: u32,
     pub data: *const u8,
     pub len: u32,
+}
+
+/// Payload of `W2R_EVT_SIM_STEP` (docs/abi.md, "The game step").
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct W2rEvtSimStep {
+    pub struct_size: u32,
+    /// Steps of this match so far, this one included: 1 for the first.
+    pub step: u32,
+    /// The game's own cycle counter after this step.
+    pub cycle: u32,
+    /// Reserved, 0.
+    pub flags: u32,
+    /// The local player's number, 0 to 7. For display only: deciding game state by it breaks sync.
+    pub local_player: u8,
+    pub reserved: [u8; 3],
 }
 
 /// Payload of `W2R_EVT_EXTENSIONS`: the ids (the manifest's `id`) of the map extensions in force for
