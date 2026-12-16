@@ -1,0 +1,178 @@
+# Services for plugins that change the simulation (draft)
+
+**Draft for discussion. Nothing here is built.** Names, numbers and shapes can all change. It follows the
+conventions of [abi.md](abi.md): `__cdecl`, fixed-width C types, `host->token` first, status codes, fields only
+appended and guarded by `struct_size`.
+
+The first user is the map triggers engine ([map-triggers.md](map-triggers.md)), but nothing here is about
+triggers. The aim: a plugin that changes the simulation needs no game internals of its own for loading its map
+data, running each step, staying in sync, saving and replays.
+
+## 1. What a plugin declares (manifest)
+
+```json
+{
+  "affects_simulation": true,
+  "capabilities": ["game.read", "game.sim", "hooks.raw"],
+  "map_sections": [{"tag": "TRIG", "ver": 20, "max_bytes": 1048588}]
+}
+```
+
+- SIM-01 `game.sim` is a new capability, shown as **dangerous**, valid only with `affects_simulation: true`.
+  Every function in this document needs it.
+- SIM-02 `map_sections` (optional, 1 to 4 entries) names the PUD section tags the plugin reads and the `VER`
+  value that marks a map as needing it. `tag` is 4 bytes of `A-Z0-9 `, not a tag the game reads itself. `ver` is
+  20 to 255 and unique across installed plugins; two plugins that claim the same `ver` or `tag` are a conflict
+  and neither loads. `max_bytes` is the largest section the host hands over (at most 4 MiB).
+- SIM-03 It is in the manifest, not a call, so the manager, the map browser and the lobby know which maps need
+  which plugin without loading its DLL.
+- `hooks.raw` stays for the game functions the plugin calls by symbol name (section 4).
+
+## 2. Map sections
+
+The host owns the game's section tables. The plugin replaces nothing.
+
+```c
+typedef struct W2rMapSection {
+    uint32_t struct_size;
+    uint32_t flags;        /* W2R_MAP_* below */
+    char     tag[4];
+    uint32_t ver;          /* the file's VER value */
+    const uint8_t *data;   /* the section's bytes; valid only during the call */
+    uint32_t len;
+    W2rStr   map_name;     /* file name, for messages */
+} W2rMapSection;
+
+#define W2R_MAP_CHECK    1u  /* check only: no match is starting (lobby pick, map browser) */
+#define W2R_MAP_NETWORK  2u  /* a networked match */
+#define W2R_MAP_REPLAY   4u  /* a recording is about to play */
+
+typedef int32_t (W2R_CALL *W2rMapSectionFn)(void *user, const W2rMapSection *section);
+
+W2rStatus map_section_handler(void *token, const char tag[4], W2rMapSectionFn fn, void *user);
+W2rStatus map_load_fail(void *token, W2rStr code, W2rStr detail);
+```
+
+- MAP-01 The host accepts a `VER` that an installed, enabled plugin declares, and stores the game's own newest
+  value as the map version. A `VER` no plugin declares is refused as today.
+- MAP-02 When the game reads a map in full, the host finds each declared tag anywhere in the file and calls the
+  plugin's handler once, on the main thread, before the first step. The data is the section body without the
+  8-byte tag and length.
+- MAP-03 The handler returns `W2R_OK` to accept. Any other value fails the map load; the plugin may call
+  `map_load_fail` first with a short code (`bad_version`) and detail (a JSON pointer), which the host logs and
+  shows to the player.
+- MAP-04 The host itself fails the load, without calling the plugin, when: the `VER` is declared but the section
+  is missing; a declared tag is there twice; the section is over `max_bytes`; the tag is there but the `VER` is
+  not the plugin's (a stray section in an ordinary map is ignored instead, MAP-05).
+- MAP-05 A declared tag in a map with an ordinary `VER` is ignored and the handler is not called: the map plays
+  as a plain map. Only the `VER` turns the plugin on.
+- MAP-06 `W2R_MAP_CHECK`: the host also calls the handler when a host picks a map in a lobby and when the map
+  browser opens a map's details, so a bad document is refused before a match starts. The plugin must keep no
+  state from a check call.
+- MAP-07 A map whose `VER` no installed plugin declares shows in the map browser as "needs <plugin name>" when
+  the catalog knows a plugin for it, and cannot be picked. The map list never hides it silently.
+- MAP-08 The map validator and lobby map transfer accept a declared tag. The transfer limit is raised to carry a
+  full-size map with a full section.
+
+## 3. Same plugin for everyone (lobby gate)
+
+No plugin function; the host does this from the manifest.
+
+- GATE-01 A map that needs a plugin makes the lobby require it. Each player's host reports the plugin id,
+  version and the SHA-256 of the DLL **it loaded**. The game cannot start until all match.
+- GATE-02 A player without it, or with another build, sees which plugin and version the lobby needs, with the
+  manager's install offer. The host of the game sees who is not ready.
+- GATE-03 Single player: no gate. The map runs when the plugin is installed and enabled.
+- GATE-04 The gate stops accidental mismatches. It is not the security (a changed host can lie): that is the
+  state digest (section 5), and for ranked games a list of official build hashes signed by the service.
+
+## 4. The step
+
+```c
+typedef struct W2rSimStep {
+    uint32_t struct_size;
+    uint32_t step;         /* steps run since the match started or the save was loaded, from 1 */
+    uint32_t flags;        /* W2R_MAP_NETWORK, W2R_MAP_REPLAY */
+    uint8_t  local_player; /* 0-7; 255 for an observer or in a recording */
+} W2rSimStep;
+
+typedef void (W2R_CALL *W2rSimStepFn)(void *user, const W2rSimStep *step);
+
+W2rStatus sim_step_handler(void *token, W2rSimStepFn fn, void *user);
+```
+
+- STEP-01 The host calls the handler once after each simulation step, after the game's own unit update, on
+  every machine for the same steps, and in a recording exactly as in the match. Not while the game is paused.
+- STEP-07 The handler runs on the main thread, like every other callback: the game runs its step there (seen
+  in the game, build 3117: the same thread for plugin load, menu drawing and 1,423 steps, and a host call from
+  the step succeeded). The host guarantees that every host function a step handler may use works from the
+  handler, so the plugin queues nothing and checks no thread.
+- STEP-02 A step has no length: one call is one step. The rate depends on the game speed.
+- STEP-03 `step` restarts after a load. A plugin that needs elapsed time keeps its own count in its saved state.
+- STEP-04 Handlers of several plugins run in plugin id order.
+- STEP-05 Inside the handler the plugin may read and change synced game state through game functions and
+  values found by symbol name (`symbol_lookup`, `symbol_address`). The names an engine needs (unit array,
+  create, kill, remove, give, order, match result and so on) are listed with the answers to map-triggers.md §13.
+  `local_player` is for display only: using it to decide game state breaks sync.
+- STEP-06 `units_query`, `order_issue`, `peer_send` and `chat_send` must not be used from the handler (they are
+  filtered by fog, go through the network, or differ between machines).
+
+## 5. State digest
+
+```c
+W2rStatus sim_digest(void *token, uint32_t step, uint32_t digest);
+```
+
+- DIG-01 The game's own sync check does not see a plugin's state. The plugin calls `sim_digest` from its step
+  handler with a 32-bit digest of all its synced state, at least every 64 steps and at most once a step.
+- DIG-02 The host compares digests for the same step across the players of a networked match. A difference ends
+  the match as out of sync (`W2R_EVT_MATCH_END` with `W2R_MATCH_DESYNC`), naming the plugin and the step in the
+  log.
+- DIG-03 In a recording the host compares against the digests stored with it and warns on the first difference.
+
+## 6. Saving
+
+```c
+typedef struct W2rSaveWriter W2rSaveWriter;   /* opaque, valid during the save callback */
+
+typedef int32_t (W2R_CALL *W2rSaveFn)(void *user, W2rSaveWriter *out);
+typedef int32_t (W2R_CALL *W2rLoadFn)(void *user, const uint8_t *data, uint32_t len);
+
+W2rStatus save_handler(void *token, W2rSaveFn save, W2rLoadFn load, void *user);
+W2rStatus save_write(void *token, W2rSaveWriter *out, const uint8_t *data, uint32_t len);
+W2rStatus saving_allow(void *token, int32_t allow);
+```
+
+- SAVE-01 When the game writes a save (the player's or the autosave), the host calls `save`; the plugin writes
+  its state with `save_write` (at most 4 MiB in total). The host stores it with the save, keyed by plugin id,
+  with the SHA-256 of the game's save data.
+- SAVE-02 When the game loads a save, the host calls `load` with that state after the game's own load and
+  before the first step. A non-zero return fails the load with a message.
+- SAVE-03 The host fails the load itself when the save was made with a plugin that is not installed, when the
+  plugin's state is missing, or when the hash does not match. A match is never resumed without its plugin state.
+- SAVE-04 `saving_allow(token, 0)` turns saving off for the current match, quietly: the save option is
+  unavailable and the autosave writes nothing. It resets when the match ends. A plugin that registers no
+  `save_handler` and runs on a map of its own gets this by default.
+- SAVE-05 Facts for plugins: a load keeps every unit in its array slot; a unit's creation serial is not kept
+  (after a load it is the slot plus 1). Save slots, not serials.
+
+## 7. Recordings
+
+No plugin function.
+
+- REC-01 A recording stores, for each plugin with a map of its own in the match: id, version, DLL hash, and the
+  map file's hash. Playback is refused without the plugin, and warns when the build differs.
+- REC-02 The map handler runs with `W2R_MAP_REPLAY` and the step handler with the same flag. The plugin runs the
+  same code as in the match and skips local display.
+
+## 8. Open questions
+
+| # | Question |
+|---|---|
+| 1 | (answered: the step runs on the main thread, STEP-07; checked in a single-player match, not yet in a networked one) |
+| 2 | How the host carries digests between players during a match (its own channel, or with the game's turns), and how late a mismatch is found. |
+| 3 | Where plugin save state lives: inside the game's save file if the game tolerates trailing data, else a file beside it. |
+| 4 | Whether typed host functions (create unit, set match result) should replace symbol access for the common calls, so most engines need no `hooks.raw`. |
+| 5 | One plugin, several `ver` values (format generations): allowed, or one `ver` and a version inside the section? |
+| 6 | Multiplayer saves: not covered. |
+| 7 | Order of work: sections 1, 2 and 4 first (single player), then 3 and 5 (multiplayer), then 6 and 7. |
