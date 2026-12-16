@@ -1,13 +1,13 @@
 # Setting up your PC to build and test plugins
 
-This guide takes a Windows PC with nothing installed to the point where you can build a plugin,
-install your build into Warcraft II Remastered and read its log. It covers the machine only. How a
-plugin is written is in the [plugin guide](https://github.com/hastinbe/w2r-plugins/blob/main/docs/PLUGIN-GUIDE.md)
-and the [contributing rules](https://github.com/hastinbe/w2r-plugins/blob/main/CONTRIBUTING.md) of
-the `w2r-plugins` repository; the interface plugins talk to is in [abi.md](abi.md).
+This guide takes a Windows PC with nothing installed to the point where you can build a plugin
+from this repository's public examples, install your build into Warcraft II Remastered and read
+its log. It covers the machine only. The interface plugins talk to is in [abi.md](abi.md), and
+[sharing-plugins.md](sharing-plugins.md) says what a plugin installed from a file may do.
 
-You need Windows 10 or 11, Warcraft II Remastered, and about 8 GB of free disk (the C++ build tools
-are most of it).
+The source of the plugins that W2R Mod Loader publishes is not public, so this guide does not use
+it: everything here needs only this repository. How a finished plugin gets into the published
+list is not settled yet; until it is, you can build, run and share your own plugin as a file.
 
 ## 1. Install the tools
 
@@ -59,56 +59,34 @@ usual choice.
 
 ## 2. Get the code
 
-Fork [`w2r-plugins`](https://github.com/hastinbe/w2r-plugins) on GitHub (you will open pull requests
-from your fork), then clone your fork. Clone the SDK next to it:
+Clone this repository:
 
 ```
-mkdir w2r
-cd w2r
-git clone https://github.com/<you>/w2r-plugins
 git clone https://github.com/hastinbe/w2r-sdk
+cd w2r-sdk
 ```
 
-Keep the two folders side by side. The SDK repository gives you the ABI header, the format parsers and
-these docs. The plugin repository is where your
-plugin lives, in `plugins/<id>/`. Start a branch for it: `git switch -c plugin/<id>`.
+It holds the ABI header and crate (`crates/w2r-abi`), the format parsers, these docs and the
+examples in `examples/`. Each example is a small plugin that builds on its own (it is not part of a
+workspace) and depends on `crates/w2r-abi` by path, so keep the whole clone. To start your own
+plugin, copy an example folder, rename the crate and the `id` in `plugin.json`, and adjust the
+`path = "../../crates/w2r-abi"` line if you move it.
 
 ## 3. Build and test
 
-From the `w2r-plugins` folder:
+From an example's folder (here `examples/overlay-draw`):
 
 ```
-cargo run -p w2r-publish -- check                                    # manifests are valid
-cargo test -p w2r-random-map                                         # a plugin's unit tests
-cargo build --release --target i686-pc-windows-msvc -p w2r-random-map
+cargo build --release --target i686-pc-windows-msvc
+cargo test
 ```
 
-Replace `w2r-random-map` with your crate. The first build downloads and compiles the dependencies and
-takes a few minutes; later builds are quick. The DLL ends up in
-`target\i686-pc-windows-msvc\release\`, named after the crate with underscores
-(`w2r_random_map.dll`).
+The first build compiles the dependencies and takes a few minutes; later builds are quick. The DLL
+ends up in `target\i686-pc-windows-msvc\release\`, named after the crate's `[lib] name`
+(`example_overlay.dll`).
 
 `cargo test` runs on your normal 64-bit host, so it works without the game. Put your plugin's
 decisions in plain Rust functions and test those; the `extern "C"` callbacks should be thin glue.
-[`plugins/w2r-random-map`](https://github.com/hastinbe/w2r-plugins/tree/main/plugins/w2r-random-map)
-is a good one to copy: it needs no capabilities.
-
-### Building against your own copy of the SDK
-
-`w2r-plugins` pins the ABI crates to a fixed commit of the SDK, so a build does not change
-underneath you. If you are changing the ABI itself, or want the newest host features before the pin
-moves, create the untracked file `w2r-plugins\.cargo\config.toml`:
-
-```toml
-paths = [
-    "../w2r-sdk/crates/w2r-abi",
-    "../w2r-sdk/crates/w2r-formats",
-    "../w2r-sdk/crates/w2r-preview",
-]
-```
-
-Never commit that file. `CONTRIBUTING.md` explains the `Cargo.lock` side effect and the
-`tools/sync-lock.sh` helper.
 
 ## 4. Try it in the game
 
@@ -121,39 +99,24 @@ are recorded by the manager, so copying a DLL into the plugins folder by hand do
 through the manager records them for you.
 
 1. **Close the game.** Plugins cannot be changed while it runs.
-2. In `w2r-plugins`, package every plugin you built:
-
-   ```
-   cargo run -p w2r-publish -- package --target-dir target/i686-pc-windows-msvc/release --out out/packages
-   ```
-
-3. Install the package file (`out/packages/<id>-<version>.zip`) from a file. In the Mod Loader app, use
-   **Install from file...** on the Installed tab or drop the zip on the window. A native plugin needs
+2. Put `plugin.json` and your DLL (`target\i686-pc-windows-msvc\release\<name>.dll`) in one folder.
+3. Install that folder from a file. In the Mod Loader app, use **Install from file...** on the
+   Installed tab and pick the folder. A native plugin needs
    **Allow native plugins (DLLs) from files** switched on in Settings first. On the command line:
 
    ```
    w2r-loader allow-native-files on
-   w2r-loader install-file out\packages\<your-plugin-id>-<version>.zip
+   w2r-loader install-file <that folder>
    ```
 
    It shows the plugin's capabilities and asks you to approve them, as for any plugin. A plugin that
    asks for `hooks.raw` also needs `--allow-hooks-raw` (and `--yes` to skip the questions). See
    [sharing-plugins.md](sharing-plugins.md) for what a plugin installed from a file may and may not do.
 
-   If your plugin has the id of one that is already published (you are improving it), a file install
-   is refused. Use a local index instead:
-
-   ```
-   cargo run -p w2r-publish -- index --packages out/packages --url-template "https://example.invalid/{name}.zip" --out out/packages/index.json
-   w2r-loader --index-dir out\packages install <your-plugin-id>
-   ```
-
-   (`--index-dir` is a development switch and is not listed in `--help`.)
-
 4. Start the game. The plugin is enabled after install. Switch it off and on in the Mod Loader's
    **Installed** tab, or with `w2r-loader disable <id>` and `w2r-loader enable <id>`.
 
-To try a change: bump nothing, just rebuild, repackage, and install again the same way. The
+To try a change: bump nothing, just rebuild and install again the same way. The
 manager treats it as a reinstall of the same version and replaces the files. (A *published* version
 is immutable, but your local installs are your own.)
 
@@ -184,17 +147,12 @@ the lobby or other players needs a second machine, or a friend with the mod. A p
 build of it; the lobby warns when they do not. Set it if your hooks change what the game simulates
 (units, orders, rules); leave it off for screens, sounds, keys and other local changes.
 
-## 5. Checklist before a pull request
+## 5. Sharing your plugin
 
-```
-cargo run --locked -p w2r-publish -- check
-cargo test --locked --workspace
-cargo build --locked --release --target i686-pc-windows-msvc -p <your-crate>
-```
-
-Then open the PR from your branch against `main` and fill in the template; say plainly whether you
-ran it in the game. The rules (capabilities, versions, AI-assisted work) are in
-[CONTRIBUTING.md](https://github.com/hastinbe/w2r-plugins/blob/main/CONTRIBUTING.md).
+A plugin you built can be shared as a file: zip `plugin.json` and the DLL and send it. The person
+installing it needs **Allow native plugins (DLLs) from files** switched on and approves the
+capabilities as in step 4. Listing a plugin in the Mod Loader's Browse tab is a separate step whose
+process is still to be decided.
 
 ## Troubleshooting
 
@@ -206,7 +164,6 @@ ran it in the game. The rules (capabilities, versions, AI-assisted work) are in
 | `cargo` or `rustc` not found right after installing | Open a new terminal; `PATH` is only read at start. |
 | `edition 2024 is unstable` / `requires rustc 1.85` | `rustup update`. |
 | Install says `approval_needed` | Pass `--allow-hooks-raw` for a plugin that asks for `hooks.raw`. |
-| Install says `bad_url` or the index will not parse | The URL template must start with `https://`, contain `{name}` and have no spaces. |
 | Plugin does not appear in the game | It is disabled (check **Installed** or `w2r-loader list`), the game build is not in its manifest `game_builds`, or the log names the failure. |
 | `E_HASH` in the log | The DLL on disk is not the one the manager recorded. Install again through the manager rather than copying files. |
 | Plugin loads but a 64-bit DLL error appears | You built without `--target i686-pc-windows-msvc`. |
@@ -220,5 +177,5 @@ rustup update
 git pull
 ```
 
-in both repositories now and then. When the mod loader's ABI changes, the `rev` in the
-`w2r-plugins` root `Cargo.toml` moves in its own pull request; pull it before you start new work.
+now and then. When the mod loader's ABI changes, `crates/w2r-abi` changes with it; pull before you
+start new work.
