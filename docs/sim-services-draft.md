@@ -1,6 +1,9 @@
 # Services for plugins that change the simulation (draft)
 
-**Draft for discussion. Nothing here is built.** Names, numbers and shapes can all change. It follows the
+**Draft for discussion.** Names, numbers and shapes can all change. Sections 1 and 2 (the manifest entry and
+map sections) are built as a draft and seen working in the game: they are on the branch `map-sections`
+(ABI 1.11.0), documented in `docs/abi.md` "Map sections" and `docs/manifest.md` there, with an example plugin
+in `examples/map-section`. Sections 3 to 7 are not built. It follows the
 conventions of [abi.md](abi.md): `__cdecl`, fixed-width C types, `host->token` first, status codes, fields only
 appended and guarded by `struct_size`.
 
@@ -19,11 +22,12 @@ data, running each step, staying in sync, saving and replays.
 ```
 
 - SIM-01 `game.sim` is a new capability, shown as **dangerous**, valid only with `affects_simulation: true`.
-  Every function in this document needs it.
+  Every function in this document needs it. *(Built; the manager does not mark it dangerous yet.)*
 - SIM-02 `map_sections` (optional, 1 to 4 entries) names the PUD section tags the plugin reads and the `VER`
   value that marks a map as needing it. `tag` is 4 bytes of `A-Z0-9 `, not a tag the game reads itself. `ver` is
-  20 to 255 and unique across installed plugins; two plugins that claim the same `ver` or `tag` are a conflict
-  and neither loads. `max_bytes` is the largest section the host hands over (at most 4 MiB).
+  20 to 255. Two plugins may not claim the same `ver` or `tag`: the first to load keeps it, and the second is
+  told in the log and gets none of its sections (as built; the first draft said neither loads). `max_bytes` is
+  the largest section the host hands over (at most 4 MiB). *(Built.)*
 - SIM-03 It is in the manifest, not a call, so the manager, the map browser and the lobby know which maps need
   which plugin without loading its DLL.
 - `hooks.raw` stays for the game functions the plugin calls by symbol name (section 4).
@@ -33,46 +37,53 @@ data, running each step, staying in sync, saving and replays.
 The host owns the game's section tables. The plugin replaces nothing.
 
 ```c
-typedef struct W2rMapSection {
+typedef struct W2rEvtMapSection {
     uint32_t struct_size;
-    uint32_t flags;        /* W2R_MAP_* below */
+    uint32_t flags;        /* reserved, 0; later W2R_MAP_* below */
     char     tag[4];
     uint32_t ver;          /* the file's VER value */
-    const uint8_t *data;   /* the section's bytes; valid only during the call */
+    const uint8_t *data;   /* the section's bytes; valid only during the event */
     uint32_t len;
-    W2rStr   map_name;     /* file name, for messages */
-} W2rMapSection;
+} W2rEvtMapSection;
 
-#define W2R_MAP_CHECK    1u  /* check only: no match is starting (lobby pick, map browser) */
-#define W2R_MAP_NETWORK  2u  /* a networked match */
-#define W2R_MAP_REPLAY   4u  /* a recording is about to play */
+#define W2R_MAP_CHECK    1u  /* not built: check only, no match is starting (lobby pick, map browser) */
+#define W2R_MAP_NETWORK  2u  /* not built: a networked match */
+#define W2R_MAP_REPLAY   4u  /* not built: a recording is about to play */
 
-typedef int32_t (W2R_CALL *W2rMapSectionFn)(void *user, const W2rMapSection *section);
-
-W2rStatus map_section_handler(void *token, const char tag[4], W2rMapSectionFn fn, void *user);
+/* event W2R_EVT_MAP_SECTION (20), payload W2rEvtMapSection, needs game.sim */
 W2rStatus map_load_fail(void *token, W2rStr code, W2rStr detail);
 ```
 
-- MAP-01 The host accepts a `VER` that an installed, enabled plugin declares, and stores the game's own newest
-  value as the map version. A `VER` no plugin declares is refused as today.
-- MAP-02 When the game reads a map in full, the host finds each declared tag anywhere in the file and calls the
-  plugin's handler once, on the main thread, before the first step. The data is the section body without the
-  8-byte tag and length.
-- MAP-03 The handler returns `W2R_OK` to accept. Any other value fails the map load; the plugin may call
-  `map_load_fail` first with a short code (`bad_version`) and detail (a JSON pointer), which the host logs and
-  shows to the player.
-- MAP-04 The host itself fails the load, without calling the plugin, when: the `VER` is declared but the section
-  is missing; a declared tag is there twice; the section is over `max_bytes`; the tag is there but the `VER` is
-  not the plugin's (a stray section in an ordinary map is ignored instead, MAP-05).
-- MAP-05 A declared tag in a map with an ordinary `VER` is ignored and the handler is not called: the map plays
-  as a plain map. Only the `VER` turns the plugin on.
-- MAP-06 `W2R_MAP_CHECK`: the host also calls the handler when a host picks a map in a lobby and when the map
-  browser opens a map's details, so a bad document is refused before a match starts. The plugin must keep no
-  state from a check call.
-- MAP-07 A map whose `VER` no installed plugin declares shows in the map browser as "needs <plugin name>" when
-  the catalog knows a plugin for it, and cannot be picked. The map list never hides it silently.
-- MAP-08 The map validator and lobby map transfer accept a declared tag. The transfer limit is raised to carry a
-  full-size map with a full section.
+**Changed from the first draft:** the section arrives as an **event**, not through a registered handler, and
+the plugin refuses the map with a call made during the event instead of a return value. That is how the rest
+of the ABI works (`W2R_EVT_MUSIC_ASK` is the same pattern: an event the plugin answers with a host call), it
+reuses the host's guarded event delivery, and it needs one new host function instead of two.
+
+- MAP-01 *(Built.)* The host accepts a `VER` that a loaded plugin declares, and stores the game's own newest
+  value as the map version. A `VER` no plugin declares is refused as today. With no declaring plugin loaded the
+  host changes nothing in the game.
+- MAP-02 *(Built.)* When the game reads a map in full, the host finds each declared tag anywhere in the file
+  and sends `W2R_EVT_MAP_SECTION` to the plugin that declared it, once a section, on the main thread, before
+  the game reads the file. The data is the section body without the 8-byte tag and length.
+- MAP-03 *(Built.)* Returning from the handler accepts. To refuse, the plugin calls `map_load_fail` from the
+  handler with a short code (`bad_version`, 1 to 32 bytes of `a-z0-9_`) and a detail of at most 256 bytes (a
+  JSON pointer, a sentence), which the host logs and shows to the player. A plugin that is not subscribed, is
+  disabled or faults in the handler has not taken the map: the load is refused.
+- MAP-04 *(Built.)* The host itself fails the load, without asking the plugin, when: the `VER` is declared but
+  the section is missing; a declared tag is there twice; the section is over `max_bytes`. The game's own map
+  check (map lists, lobby) fails such a map too.
+- MAP-05 *(Built.)* A declared tag in a map with an ordinary `VER` is ignored and the plugin is not told: the
+  map plays as a plain map. Only the `VER` turns the plugin on.
+- MAP-06 *(Not built.)* `W2R_MAP_CHECK`: the host also sends the event when a host picks a map in a lobby and
+  when the map browser opens a map's details, so a bad document is refused before a match starts. The plugin
+  must keep no state from a check. Today the plugin is asked only at the load.
+- MAP-07 *(Not built.)* A map whose `VER` no installed plugin declares shows in the map browser as "needs
+  <plugin name>" when the catalog knows a plugin for it, and cannot be picked. The map list never hides it
+  silently.
+- MAP-08 *(Built for `TRIG` only.)* The map validator and lobby map transfer accept a `VER` 20 map with one
+  framed `TRIG` section, and the transfer limit is 2 MiB (was 256 KiB). Other declared tags are not shared yet.
+- MAP-09 *(Built.)* An accepted section is pending until `W2R_EVT_MATCH_START`: another section of the same map
+  may still be refused, and the game's own load may fail.
 
 ## 3. Same plugin for everyone (lobby gate)
 
@@ -100,6 +111,9 @@ typedef void (W2R_CALL *W2rSimStepFn)(void *user, const W2rSimStep *step);
 
 W2rStatus sim_step_handler(void *token, W2rSimStepFn fn, void *user);
 ```
+
+Likely to change the same way section 2 did: an event (`W2R_EVT_SIM_STEP` with `W2rSimStep` as its payload)
+instead of a registered handler, unless a call every step through the event path proves too slow.
 
 - STEP-01 The host calls the handler once after each simulation step, after the game's own unit update, on
   every machine for the same steps, and in a recording exactly as in the match. Not while the game is paused.
@@ -162,7 +176,7 @@ No plugin function.
 
 - REC-01 A recording stores, for each plugin with a map of its own in the match: id, version, DLL hash, and the
   map file's hash. Playback is refused without the plugin, and warns when the build differs.
-- REC-02 The map handler runs with `W2R_MAP_REPLAY` and the step handler with the same flag. The plugin runs the
+- REC-02 The map section event carries `W2R_MAP_REPLAY` and the step handler with the same flag. The plugin runs the
   same code as in the match and skips local display.
 
 ## 8. Open questions
@@ -173,6 +187,6 @@ No plugin function.
 | 2 | How the host carries digests between players during a match (its own channel, or with the game's turns), and how late a mismatch is found. |
 | 3 | Where plugin save state lives: inside the game's save file if the game tolerates trailing data, else a file beside it. |
 | 4 | Whether typed host functions (create unit, set match result) should replace symbol access for the common calls, so most engines need no `hooks.raw`. |
-| 5 | One plugin, several `ver` values (format generations): allowed, or one `ver` and a version inside the section? |
+| 5 | One plugin, several `ver` values (format generations): allowed as built, and several tags may share one `ver`. Is one `ver` and a version inside the section the better habit? |
 | 6 | Multiplayer saves: not covered. |
-| 7 | Order of work: sections 1, 2 and 4 first (single player), then 3 and 5 (multiplayer), then 6 and 7. |
+| 7 | Order of work: sections 1 and 2 are done as a draft; 4 next (single player), then 3 and 5 (multiplayer), then 6 and 7. |
