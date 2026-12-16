@@ -1,9 +1,9 @@
 # Services for plugins that change the simulation (draft)
 
-**Draft for discussion.** Names, numbers and shapes can all change. Sections 1 and 2 (the manifest entry and
-map sections) are built as a draft and seen working in the game: they are on the branch `map-sections`
-(ABI 1.11.0), documented in `docs/abi.md` "Map sections" and `docs/manifest.md` there, with an example plugin
-in `examples/map-section`. Sections 3 to 7 are not built. It follows the
+**Draft for discussion.** Names, numbers and shapes can all change. Sections 1, 2 and 4 (the manifest entry,
+map sections and the step) are built as a draft and seen working in the game: they are on the branch `map-sections`
+(ABI 1.11.0), documented in `docs/abi.md` ("Map sections", "The game step") and `docs/manifest.md` there, with an example
+plugin in `examples/map-section`. Sections 3 and 5 to 7 are not built. It follows the
 conventions of [abi.md](abi.md): `__cdecl`, fixed-width C types, `host->token` first, status codes, fields only
 appended and guarded by `struct_size`.
 
@@ -100,36 +100,46 @@ No plugin function; the host does this from the manifest.
 ## 4. The step
 
 ```c
-typedef struct W2rSimStep {
+typedef struct W2rEvtSimStep {
     uint32_t struct_size;
-    uint32_t step;         /* steps run since the match started or the save was loaded, from 1 */
-    uint32_t flags;        /* W2R_MAP_NETWORK, W2R_MAP_REPLAY */
-    uint8_t  local_player; /* 0-7; 255 for an observer or in a recording */
-} W2rSimStep;
+    uint32_t step;         /* steps of this match so far, this one included: 1 for the first */
+    uint32_t cycle;        /* the game's own cycle counter after this step */
+    uint32_t flags;        /* reserved, 0; later W2R_MAP_NETWORK, W2R_MAP_REPLAY */
+    uint8_t  local_player; /* 0-7; for display only */
+    uint8_t  reserved[3];
+} W2rEvtSimStep;
 
-typedef void (W2R_CALL *W2rSimStepFn)(void *user, const W2rSimStep *step);
-
-W2rStatus sim_step_handler(void *token, W2rSimStepFn fn, void *user);
+/* event W2R_EVT_SIM_STEP (21), payload W2rEvtSimStep, needs game.sim */
 ```
 
-Likely to change the same way section 2 did: an event (`W2R_EVT_SIM_STEP` with `W2rSimStep` as its payload)
-instead of a registered handler, unless a call every step through the event path proves too slow.
+**Changed from the first draft,** the same way as section 2: an event instead of a registered handler, and no
+new host function at all. `cycle` is new.
 
-- STEP-01 The host calls the handler once after each simulation step, after the game's own unit update, on
-  every machine for the same steps, and in a recording exactly as in the match. Not while the game is paused.
-- STEP-07 The handler runs on the main thread, like every other callback: the game runs its step there (seen
-  in the game, build 3117: the same thread for plugin load, menu drawing and 1,423 steps, and a host call from
-  the step succeeded). The host guarantees that every host function a step handler may use works from the
-  handler, so the plugin queues nothing and checks no thread.
-- STEP-02 A step has no length: one call is one step. The rate depends on the game speed.
-- STEP-03 `step` restarts after a load. A plugin that needs elapsed time keeps its own count in its saved state.
-- STEP-04 Handlers of several plugins run in plugin id order.
+- STEP-01 *(Built; seen in a single-player match only.)* The host sends the event once after each simulation
+  step, after the game's own unit update. It should arrive on every machine for the same steps, and in a
+  recording exactly as in the match; neither has been tried. Not while the game is paused, because the game
+  runs no step then.
+- STEP-07 *(Built.)* The handler runs on the main thread, like every other callback: the game runs its step
+  there (seen in the game, build 3117: the same thread for plugin load, menu drawing and the steps, and a host
+  call from the step succeeded). The plugin queues nothing and checks no thread.
+- STEP-02 *(Seen.)* A step has no fixed length: one event is one step, and the rate depends on the game speed.
+  At the default speed about 77 steps run in a second, far more often than StarCraft checks its triggers, so
+  an engine picks its own trigger period by counting steps.
+- STEP-03 *(Partly built.)* `step` starts at 1 with each match. It does not restart or resume when a save is
+  loaded yet; a plugin that needs elapsed time will keep its own count in its saved state (section 6).
+- STEP-08 *(Seen.)* `step` runs a few ahead of `cycle` (3 in the test): the first updates of a match leave the
+  game's counter at 0. Count with `step`; use `cycle` only to compare with what game functions report.
+- STEP-04 *(Built, changed.)* Subscribers are called in the order their plugins loaded (the first draft said
+  plugin id order).
 - STEP-05 Inside the handler the plugin may read and change synced game state through game functions and
   values found by symbol name (`symbol_lookup`, `symbol_address`). The names an engine needs (unit array,
   create, kill, remove, give, order, match result and so on) are listed with the answers to map-triggers.md §13.
   `local_player` is for display only: using it to decide game state breaks sync.
-- STEP-06 `units_query`, `order_issue`, `peer_send` and `chat_send` must not be used from the handler (they are
-  filtered by fog, go through the network, or differ between machines).
+- STEP-06 *(Not enforced yet.)* `units_query`, `order_issue`, `peer_send` and `chat_send` must not be used from
+  the handler (they are filtered by fog, go through the network, or differ between machines).
+- STEP-09 *(Built.)* The host hooks the game's step only when a plugin with `game.sim` is loaded. If it cannot
+  deliver a step (it is in the middle of another plugin call), the step is lost and an error is logged once;
+  this has not been seen to happen.
 
 ## 5. State digest
 
@@ -176,7 +186,7 @@ No plugin function.
 
 - REC-01 A recording stores, for each plugin with a map of its own in the match: id, version, DLL hash, and the
   map file's hash. Playback is refused without the plugin, and warns when the build differs.
-- REC-02 The map section event carries `W2R_MAP_REPLAY` and the step handler with the same flag. The plugin runs the
+- REC-02 The map section event and the step event both carry `W2R_MAP_REPLAY`. The plugin runs the
   same code as in the match and skips local display.
 
 ## 8. Open questions
@@ -189,4 +199,4 @@ No plugin function.
 | 4 | Whether typed host functions (create unit, set match result) should replace symbol access for the common calls, so most engines need no `hooks.raw`. |
 | 5 | One plugin, several `ver` values (format generations): allowed as built, and several tags may share one `ver`. Is one `ver` and a version inside the section the better habit? |
 | 6 | Multiplayer saves: not covered. |
-| 7 | Order of work: sections 1 and 2 are done as a draft; 4 next (single player), then 3 and 5 (multiplayer), then 6 and 7. |
+| 7 | Order of work: sections 1, 2 and 4 are done as a draft (single player); next a first engine on top of them, then 3 and 5 (multiplayer), then 6 and 7. |
