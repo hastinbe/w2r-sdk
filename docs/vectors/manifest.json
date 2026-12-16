@@ -55,7 +55,8 @@
     "net.send",
     "hooks.raw",
     "game.control",
-    "net.http"
+    "net.http",
+    "game.sim"
    ],
    "dependencies": [
     {
@@ -70,6 +71,13 @@
     "1.0.2.2900-1.0.3.100"
    ],
    "id": "example-plugin",
+   "map_sections": [
+    {
+     "max_bytes": 1048588,
+     "tag": "TRIG",
+     "ver": 20
+    }
+   ],
    "name": "Example Plugin",
    "net_hosts": [
     "api.example.com"
@@ -3251,6 +3259,767 @@
    "version": "1.2.0"
   },
   "name": "author_not_string"
+ },
+ {
+  "expect": "ok",
+  "manifest": {
+   "abi": 1,
+   "affects_simulation": true,
+   "author": "someone",
+   "capabilities": [
+    "game.sim"
+   ],
+   "dependencies": [],
+   "description": "One sentence.",
+   "entry": "example_plugin.dll",
+   "game_builds": [
+    "1.0.2.2818"
+   ],
+   "id": "example-plugin",
+   "name": "Example Plugin",
+   "schema": 1,
+   "version": "1.2.0"
+  },
+  "name": "game_sim_ok"
+ },
+ {
+  "expect": "bad_sim",
+  "manifest": {
+   "abi": 1,
+   "affects_simulation": false,
+   "author": "someone",
+   "capabilities": [
+    "game.sim"
+   ],
+   "dependencies": [],
+   "description": "One sentence.",
+   "entry": "example_plugin.dll",
+   "game_builds": [
+    "1.0.2.2818"
+   ],
+   "id": "example-plugin",
+   "name": "Example Plugin",
+   "schema": 1,
+   "version": "1.2.0"
+  },
+  "name": "game_sim_without_affects_simulation"
+ },
+ {
+  "expect": "bad_script",
+  "manifest": {
+   "abi": 1,
+   "affects_simulation": false,
+   "author": "someone",
+   "capabilities": [
+    "game.sim"
+   ],
+   "dependencies": [],
+   "description": "One sentence.",
+   "entry": "main.lua",
+   "game_builds": [
+    "1.0.2.2818"
+   ],
+   "id": "example-plugin",
+   "name": "Example Plugin",
+   "schema": 1,
+   "version": "1.2.0"
+  },
+  "name": "game_sim_in_script"
+ },
+ {
+  "expect": "ok",
+  "manifest": {
+   "abi": 1,
+   "affects_simulation": true,
+   "author": "someone",
+   "capabilities": [
+    "game.sim"
+   ],
+   "dependencies": [],
+   "description": "One sentence.",
+   "entry": "example_plugin.dll",
+   "game_builds": [
+    "1.0.2.2818"
+   ],
+   "id": "example-plugin",
+   "map_sections": [
+    {
+     "max_bytes": 1048588,
+     "tag": "TRIG",
+     "ver": 20
+    }
+   ],
+   "name": "Example Plugin",
+   "schema": 1,
+   "version": "1.2.0"
+  },
+  "name": "map_sections_ok"
+ },
+ {
+  "expect": "ok",
+  "manifest": {
+   "abi": 1,
+   "affects_simulation": true,
+   "author": "someone",
+   "capabilities": [
+    "game.sim"
+   ],
+   "dependencies": [],
+   "description": "One sentence.",
+   "entry": "example_plugin.dll",
+   "game_builds": [
+    "1.0.2.2818"
+   ],
+   "id": "example-plugin",
+   "map_sections": [
+    {
+     "max_bytes": 1048588,
+     "tag": "TRIG",
+     "ver": 20
+    },
+    {
+     "max_bytes": 4194304,
+     "tag": "AB 1",
+     "ver": 255
+    },
+    {
+     "max_bytes": 1,
+     "tag": "ZZZZ",
+     "ver": 20
+    },
+    {
+     "max_bytes": 12,
+     "tag": "0ABC",
+     "ver": 21
+    }
+   ],
+   "name": "Example Plugin",
+   "schema": 1,
+   "version": "1.2.0"
+  },
+  "name": "map_sections_four_ok"
+ },
+ {
+  "expect": "bad_map_sections",
+  "manifest": {
+   "abi": 1,
+   "affects_simulation": true,
+   "author": "someone",
+   "capabilities": [
+    "game.read"
+   ],
+   "dependencies": [],
+   "description": "One sentence.",
+   "entry": "example_plugin.dll",
+   "game_builds": [
+    "1.0.2.2818"
+   ],
+   "id": "example-plugin",
+   "map_sections": [
+    {
+     "max_bytes": 1048588,
+     "tag": "TRIG",
+     "ver": 20
+    }
+   ],
+   "name": "Example Plugin",
+   "schema": 1,
+   "version": "1.2.0"
+  },
+  "name": "map_sections_without_game_sim"
+ },
+ {
+  "expect": "bad_map_sections",
+  "manifest": {
+   "abi": 1,
+   "affects_simulation": true,
+   "author": "someone",
+   "capabilities": [
+    "game.sim"
+   ],
+   "dependencies": [],
+   "description": "One sentence.",
+   "entry": "example_plugin.dll",
+   "game_builds": [
+    "1.0.2.2818"
+   ],
+   "id": "example-plugin",
+   "map_sections": [],
+   "name": "Example Plugin",
+   "schema": 1,
+   "version": "1.2.0"
+  },
+  "name": "map_sections_empty"
+ },
+ {
+  "expect": "bad_type",
+  "manifest": {
+   "abi": 1,
+   "affects_simulation": true,
+   "author": "someone",
+   "capabilities": [
+    "game.sim"
+   ],
+   "dependencies": [],
+   "description": "One sentence.",
+   "entry": "example_plugin.dll",
+   "game_builds": [
+    "1.0.2.2818"
+   ],
+   "id": "example-plugin",
+   "map_sections": {
+    "max_bytes": 1048588,
+    "tag": "TRIG",
+    "ver": 20
+   },
+   "name": "Example Plugin",
+   "schema": 1,
+   "version": "1.2.0"
+  },
+  "name": "map_sections_not_list"
+ },
+ {
+  "expect": "bad_map_sections",
+  "manifest": {
+   "abi": 1,
+   "affects_simulation": true,
+   "author": "someone",
+   "capabilities": [
+    "game.sim"
+   ],
+   "dependencies": [],
+   "description": "One sentence.",
+   "entry": "example_plugin.dll",
+   "game_builds": [
+    "1.0.2.2818"
+   ],
+   "id": "example-plugin",
+   "map_sections": [
+    {
+     "max_bytes": 1,
+     "tag": "AAA0",
+     "ver": 20
+    },
+    {
+     "max_bytes": 1,
+     "tag": "AAA1",
+     "ver": 20
+    },
+    {
+     "max_bytes": 1,
+     "tag": "AAA2",
+     "ver": 20
+    },
+    {
+     "max_bytes": 1,
+     "tag": "AAA3",
+     "ver": 20
+    },
+    {
+     "max_bytes": 1,
+     "tag": "AAA4",
+     "ver": 20
+    }
+   ],
+   "name": "Example Plugin",
+   "schema": 1,
+   "version": "1.2.0"
+  },
+  "name": "map_sections_too_many"
+ },
+ {
+  "expect": "bad_map_sections",
+  "manifest": {
+   "abi": 1,
+   "affects_simulation": true,
+   "author": "someone",
+   "capabilities": [
+    "game.sim"
+   ],
+   "dependencies": [],
+   "description": "One sentence.",
+   "entry": "example_plugin.dll",
+   "game_builds": [
+    "1.0.2.2818"
+   ],
+   "id": "example-plugin",
+   "map_sections": [
+    "TRIG"
+   ],
+   "name": "Example Plugin",
+   "schema": 1,
+   "version": "1.2.0"
+  },
+  "name": "map_sections_entry_not_object"
+ },
+ {
+  "expect": "bad_map_sections",
+  "manifest": {
+   "abi": 1,
+   "affects_simulation": true,
+   "author": "someone",
+   "capabilities": [
+    "game.sim"
+   ],
+   "dependencies": [],
+   "description": "One sentence.",
+   "entry": "example_plugin.dll",
+   "game_builds": [
+    "1.0.2.2818"
+   ],
+   "id": "example-plugin",
+   "map_sections": [
+    {
+     "max_bytes": 1,
+     "tag": "TRIG",
+     "ver": 20,
+     "x": 1
+    }
+   ],
+   "name": "Example Plugin",
+   "schema": 1,
+   "version": "1.2.0"
+  },
+  "name": "map_sections_extra_key"
+ },
+ {
+  "expect": "bad_map_sections",
+  "manifest": {
+   "abi": 1,
+   "affects_simulation": true,
+   "author": "someone",
+   "capabilities": [
+    "game.sim"
+   ],
+   "dependencies": [],
+   "description": "One sentence.",
+   "entry": "example_plugin.dll",
+   "game_builds": [
+    "1.0.2.2818"
+   ],
+   "id": "example-plugin",
+   "map_sections": [
+    {
+     "tag": "TRIG",
+     "ver": 20
+    }
+   ],
+   "name": "Example Plugin",
+   "schema": 1,
+   "version": "1.2.0"
+  },
+  "name": "map_sections_missing_key"
+ },
+ {
+  "expect": "bad_map_sections",
+  "manifest": {
+   "abi": 1,
+   "affects_simulation": true,
+   "author": "someone",
+   "capabilities": [
+    "game.sim"
+   ],
+   "dependencies": [],
+   "description": "One sentence.",
+   "entry": "example_plugin.dll",
+   "game_builds": [
+    "1.0.2.2818"
+   ],
+   "id": "example-plugin",
+   "map_sections": [
+    {
+     "max_bytes": 1,
+     "tag": "trig",
+     "ver": 20
+    }
+   ],
+   "name": "Example Plugin",
+   "schema": 1,
+   "version": "1.2.0"
+  },
+  "name": "map_sections_tag_lowercase"
+ },
+ {
+  "expect": "bad_map_sections",
+  "manifest": {
+   "abi": 1,
+   "affects_simulation": true,
+   "author": "someone",
+   "capabilities": [
+    "game.sim"
+   ],
+   "dependencies": [],
+   "description": "One sentence.",
+   "entry": "example_plugin.dll",
+   "game_builds": [
+    "1.0.2.2818"
+   ],
+   "id": "example-plugin",
+   "map_sections": [
+    {
+     "max_bytes": 1,
+     "tag": "TRI",
+     "ver": 20
+    }
+   ],
+   "name": "Example Plugin",
+   "schema": 1,
+   "version": "1.2.0"
+  },
+  "name": "map_sections_tag_short"
+ },
+ {
+  "expect": "bad_map_sections",
+  "manifest": {
+   "abi": 1,
+   "affects_simulation": true,
+   "author": "someone",
+   "capabilities": [
+    "game.sim"
+   ],
+   "dependencies": [],
+   "description": "One sentence.",
+   "entry": "example_plugin.dll",
+   "game_builds": [
+    "1.0.2.2818"
+   ],
+   "id": "example-plugin",
+   "map_sections": [
+    {
+     "max_bytes": 1,
+     "tag": "TRIGS",
+     "ver": 20
+    }
+   ],
+   "name": "Example Plugin",
+   "schema": 1,
+   "version": "1.2.0"
+  },
+  "name": "map_sections_tag_long"
+ },
+ {
+  "expect": "bad_map_sections",
+  "manifest": {
+   "abi": 1,
+   "affects_simulation": true,
+   "author": "someone",
+   "capabilities": [
+    "game.sim"
+   ],
+   "dependencies": [],
+   "description": "One sentence.",
+   "entry": "example_plugin.dll",
+   "game_builds": [
+    "1.0.2.2818"
+   ],
+   "id": "example-plugin",
+   "map_sections": [
+    {
+     "max_bytes": 1,
+     "tag": " TRG",
+     "ver": 20
+    }
+   ],
+   "name": "Example Plugin",
+   "schema": 1,
+   "version": "1.2.0"
+  },
+  "name": "map_sections_tag_leading_space"
+ },
+ {
+  "expect": "bad_map_sections",
+  "manifest": {
+   "abi": 1,
+   "affects_simulation": true,
+   "author": "someone",
+   "capabilities": [
+    "game.sim"
+   ],
+   "dependencies": [],
+   "description": "One sentence.",
+   "entry": "example_plugin.dll",
+   "game_builds": [
+    "1.0.2.2818"
+   ],
+   "id": "example-plugin",
+   "map_sections": [
+    {
+     "max_bytes": 1,
+     "tag": 5,
+     "ver": 20
+    }
+   ],
+   "name": "Example Plugin",
+   "schema": 1,
+   "version": "1.2.0"
+  },
+  "name": "map_sections_tag_not_string"
+ },
+ {
+  "expect": "bad_map_sections",
+  "manifest": {
+   "abi": 1,
+   "affects_simulation": true,
+   "author": "someone",
+   "capabilities": [
+    "game.sim"
+   ],
+   "dependencies": [],
+   "description": "One sentence.",
+   "entry": "example_plugin.dll",
+   "game_builds": [
+    "1.0.2.2818"
+   ],
+   "id": "example-plugin",
+   "map_sections": [
+    {
+     "max_bytes": 1,
+     "tag": "UNIT",
+     "ver": 20
+    }
+   ],
+   "name": "Example Plugin",
+   "schema": 1,
+   "version": "1.2.0"
+  },
+  "name": "map_sections_tag_of_the_game"
+ },
+ {
+  "expect": "bad_map_sections",
+  "manifest": {
+   "abi": 1,
+   "affects_simulation": true,
+   "author": "someone",
+   "capabilities": [
+    "game.sim"
+   ],
+   "dependencies": [],
+   "description": "One sentence.",
+   "entry": "example_plugin.dll",
+   "game_builds": [
+    "1.0.2.2818"
+   ],
+   "id": "example-plugin",
+   "map_sections": [
+    {
+     "max_bytes": 1,
+     "tag": "VER ",
+     "ver": 20
+    }
+   ],
+   "name": "Example Plugin",
+   "schema": 1,
+   "version": "1.2.0"
+  },
+  "name": "map_sections_tag_of_the_game_with_space"
+ },
+ {
+  "expect": "bad_map_sections",
+  "manifest": {
+   "abi": 1,
+   "affects_simulation": true,
+   "author": "someone",
+   "capabilities": [
+    "game.sim"
+   ],
+   "dependencies": [],
+   "description": "One sentence.",
+   "entry": "example_plugin.dll",
+   "game_builds": [
+    "1.0.2.2818"
+   ],
+   "id": "example-plugin",
+   "map_sections": [
+    {
+     "max_bytes": 1048588,
+     "tag": "TRIG",
+     "ver": 20
+    },
+    {
+     "max_bytes": 1048588,
+     "tag": "TRIG",
+     "ver": 20
+    }
+   ],
+   "name": "Example Plugin",
+   "schema": 1,
+   "version": "1.2.0"
+  },
+  "name": "map_sections_tag_duplicate"
+ },
+ {
+  "expect": "bad_map_sections",
+  "manifest": {
+   "abi": 1,
+   "affects_simulation": true,
+   "author": "someone",
+   "capabilities": [
+    "game.sim"
+   ],
+   "dependencies": [],
+   "description": "One sentence.",
+   "entry": "example_plugin.dll",
+   "game_builds": [
+    "1.0.2.2818"
+   ],
+   "id": "example-plugin",
+   "map_sections": [
+    {
+     "max_bytes": 1,
+     "tag": "TRIG",
+     "ver": 19
+    }
+   ],
+   "name": "Example Plugin",
+   "schema": 1,
+   "version": "1.2.0"
+  },
+  "name": "map_sections_ver_of_the_game"
+ },
+ {
+  "expect": "bad_map_sections",
+  "manifest": {
+   "abi": 1,
+   "affects_simulation": true,
+   "author": "someone",
+   "capabilities": [
+    "game.sim"
+   ],
+   "dependencies": [],
+   "description": "One sentence.",
+   "entry": "example_plugin.dll",
+   "game_builds": [
+    "1.0.2.2818"
+   ],
+   "id": "example-plugin",
+   "map_sections": [
+    {
+     "max_bytes": 1,
+     "tag": "TRIG",
+     "ver": 256
+    }
+   ],
+   "name": "Example Plugin",
+   "schema": 1,
+   "version": "1.2.0"
+  },
+  "name": "map_sections_ver_too_high"
+ },
+ {
+  "expect": "bad_map_sections",
+  "manifest": {
+   "abi": 1,
+   "affects_simulation": true,
+   "author": "someone",
+   "capabilities": [
+    "game.sim"
+   ],
+   "dependencies": [],
+   "description": "One sentence.",
+   "entry": "example_plugin.dll",
+   "game_builds": [
+    "1.0.2.2818"
+   ],
+   "id": "example-plugin",
+   "map_sections": [
+    {
+     "max_bytes": 1,
+     "tag": "TRIG",
+     "ver": "20"
+    }
+   ],
+   "name": "Example Plugin",
+   "schema": 1,
+   "version": "1.2.0"
+  },
+  "name": "map_sections_ver_string"
+ },
+ {
+  "expect": "bad_map_sections",
+  "manifest": {
+   "abi": 1,
+   "affects_simulation": true,
+   "author": "someone",
+   "capabilities": [
+    "game.sim"
+   ],
+   "dependencies": [],
+   "description": "One sentence.",
+   "entry": "example_plugin.dll",
+   "game_builds": [
+    "1.0.2.2818"
+   ],
+   "id": "example-plugin",
+   "map_sections": [
+    {
+     "max_bytes": 1,
+     "tag": "TRIG",
+     "ver": true
+    }
+   ],
+   "name": "Example Plugin",
+   "schema": 1,
+   "version": "1.2.0"
+  },
+  "name": "map_sections_ver_bool"
+ },
+ {
+  "expect": "bad_map_sections",
+  "manifest": {
+   "abi": 1,
+   "affects_simulation": true,
+   "author": "someone",
+   "capabilities": [
+    "game.sim"
+   ],
+   "dependencies": [],
+   "description": "One sentence.",
+   "entry": "example_plugin.dll",
+   "game_builds": [
+    "1.0.2.2818"
+   ],
+   "id": "example-plugin",
+   "map_sections": [
+    {
+     "max_bytes": 0,
+     "tag": "TRIG",
+     "ver": 20
+    }
+   ],
+   "name": "Example Plugin",
+   "schema": 1,
+   "version": "1.2.0"
+  },
+  "name": "map_sections_max_bytes_zero"
+ },
+ {
+  "expect": "bad_map_sections",
+  "manifest": {
+   "abi": 1,
+   "affects_simulation": true,
+   "author": "someone",
+   "capabilities": [
+    "game.sim"
+   ],
+   "dependencies": [],
+   "description": "One sentence.",
+   "entry": "example_plugin.dll",
+   "game_builds": [
+    "1.0.2.2818"
+   ],
+   "id": "example-plugin",
+   "map_sections": [
+    {
+     "max_bytes": 4194305,
+     "tag": "TRIG",
+     "ver": 20
+    }
+   ],
+   "name": "Example Plugin",
+   "schema": 1,
+   "version": "1.2.0"
+  },
+  "name": "map_sections_max_bytes_too_large"
  },
  {
   "expect": "not_json",

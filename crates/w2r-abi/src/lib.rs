@@ -120,6 +120,9 @@ pub const W2R_EVT_MUSIC: W2rEventId = 18;
 /// payload W2rEvtMusic: the game is about to pick a song; `song` is the game's own. Rules set from
 /// the handler apply to this very pick.
 pub const W2R_EVT_MUSIC_ASK: W2rEventId = 19;
+/// payload W2rEvtMapSection: the game is loading a map that holds a section this plugin declared
+/// (`map_sections`). Needs `game.sim`. Call `map_load_fail` from the handler to refuse the map.
+pub const W2R_EVT_MAP_SECTION: W2rEventId = 20;
 /// `W2rEvtMusic::mission` outside the campaign.
 pub const W2R_MUSIC_MISSION_NONE: u32 = 0xFFFF_FFFF;
 /// `music_set_playlist` flag: shuffle the order at each match start.
@@ -287,6 +290,21 @@ pub struct W2rEvtMusic {
     pub side: u32,
     pub mission: u32,
     pub song: W2rStr,
+}
+
+/// Payload of `W2R_EVT_MAP_SECTION` (docs/abi.md, "Map sections"). `data` is the section's body,
+/// without its 8-byte tag and length, and is valid only during the callback.
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct W2rEvtMapSection {
+    pub struct_size: u32,
+    /// Reserved, 0.
+    pub flags: u32,
+    pub tag: [u8; 4],
+    /// The file's `VER` value.
+    pub ver: u32,
+    pub data: *const u8,
+    pub len: u32,
 }
 
 /// Payload of `W2R_EVT_EXTENSIONS`: the ids (the manifest's `id`) of the map extensions in force for
@@ -1210,6 +1228,12 @@ pub struct W2rHost {
         cap: u32,
         len_out: *mut u32,
     ) -> W2rStatus,
+
+    // Appended after `music_files` (ABI 1.11.0): check `struct_size >= W2R_HOST_MAP_SECTIONS_SIZE`.
+    /// Refuses the map being loaded. Only from a `W2R_EVT_MAP_SECTION` handler (`W2R_E_STATE`
+    /// elsewhere); needs `game.sim`. `code` is 1 to 32 bytes of `a-z 0-9 _` (`bad_version`), `detail`
+    /// at most 256 bytes of text for the log and the player (a JSON pointer, a sentence).
+    pub map_load_fail: unsafe extern "C" fn(token: *mut c_void, code: W2rStr, detail: W2rStr) -> W2rStatus,
 }
 
 /// `W2rCardBadge`: one label on one command button.
@@ -1718,7 +1742,10 @@ pub const W2R_HOST_EXTENSION_SIZE: u32 =
 pub const W2R_HOST_MUSIC_SIZE: u32 =
     (core::mem::offset_of!(W2rHost, music_now) + core::mem::size_of::<usize>()) as u32;
 /// `struct_size` of a host that also has `music_register_song` and `music_files`.
-pub const W2R_HOST_MUSIC_FILES_SIZE: u32 = core::mem::size_of::<W2rHost>() as u32;
+pub const W2R_HOST_MUSIC_FILES_SIZE: u32 =
+    (core::mem::offset_of!(W2rHost, music_files) + core::mem::size_of::<usize>()) as u32;
+/// `struct_size` of a host that also has `map_load_fail` and sends `W2R_EVT_MAP_SECTION`.
+pub const W2R_HOST_MAP_SECTIONS_SIZE: u32 = core::mem::size_of::<W2rHost>() as u32;
 
 // Mirrors tests/abi_layout.c. Keep both in sync.
 const _: () = {
@@ -1762,7 +1789,7 @@ mod tests {
         assert_eq!(W2R_UI_COLOR_EDIT_SIZE, 36);
         assert_eq!(W2R_UI_COMBO_SIZE, 40);
         assert_eq!(W2R_UI_BUTTON_ROW_SIZE, 44);
-        assert_eq!(size_of::<W2rHost>(), 244);
+        assert_eq!(size_of::<W2rHost>(), 256);
         assert_eq!(W2R_HOST_MAP_PATH_SIZE, 208);
         assert_eq!(W2R_HOST_OVERLAY_DRAW_SIZE, 212);
         assert_eq!(W2R_HOST_CARD_BADGE_SIZE, 224);
@@ -1806,7 +1833,7 @@ mod tests {
         assert_eq!(size_of::<W2rPlugin>(), 40);
         assert_eq!(size_of::<W2rUi>(), 88);
         assert_eq!(W2R_UI_TEXT_EDIT_SIZE, 64);
-        assert_eq!(size_of::<W2rHost>(), 496);
+        assert_eq!(size_of::<W2rHost>(), 504);
         assert_eq!(size_of::<W2rCardBadge>(), 32);
         assert_eq!(size_of::<W2rOverlay>(), 80);
         assert_eq!(W2R_HOST_MAP_FOLDER_SIZE, 192);

@@ -40,6 +40,10 @@ CHECK(W2R_HOST_EXTENSION_SIZE == offsetof(W2rHost, extension_active) + sizeof(vo
 CHECK(W2R_HOST_EXTENSION_SIZE > W2R_HOST_CARD_BADGE_SIZE);
 CHECK(offsetof(W2rEvtMusic, song) == 16);
 CHECK(W2R_EVT_MUSIC_ASK == 19);
+CHECK(W2R_EVT_MAP_SECTION == 20);
+CHECK(W2R_HOST_MAP_SECTIONS_SIZE == offsetof(W2rHost, map_load_fail) + sizeof(void *));
+CHECK(W2R_HOST_MAP_SECTIONS_SIZE > W2R_HOST_MUSIC_FILES_SIZE);
+CHECK(offsetof(W2rEvtMapSection, tag) == 8 && offsetof(W2rEvtMapSection, data) == 16);
 CHECK(W2R_EVT_EXTENSIONS == 17);
 CHECK(offsetof(W2rEvtExtensions, ids) == 8);
 CHECK(W2R_HOST_CARD_BADGE_SIZE == offsetof(W2rHost, game_setting_set) + sizeof(void *));

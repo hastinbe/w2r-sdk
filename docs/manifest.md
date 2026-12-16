@@ -38,7 +38,7 @@ The rules below are normative; `tools/w2r_spec/manifest.py` is the executable re
 
 ## Fields
 
-Twelve fields are required and three are optional (`replaces`, `net_hosts` and `min_core`, below). No other fields are allowed.
+Twelve fields are required and four are optional (`replaces`, `net_hosts`, `min_core` and `map_sections`, below). No other fields are allowed.
 
 | Field | Type | Rule | Reason code |
 |---|---|---|---|
@@ -51,12 +51,14 @@ Twelve fields are required and three are optional (`replaces`, `net_hosts` and `
 | `entry` | string | `[A-Za-z0-9_][A-Za-z0-9_.-]{0,59}\.(dll\|lua)`, no `..`, stem not a Windows device name; a `.lua` entry makes the plugin a script plugin, with the extra rules below | `bad_entry` |
 | `abi` | integer | 1 to 4,294,967,295; the minimum ABI version the plugin needs | `bad_abi` |
 | `game_builds` | array | 1 to 16 entries, each `a.b.c.d` or an inclusive range `a.b.c.d-w.x.y.z` | `bad_build`, `bad_type` |
-| `capabilities` | array | duplicate-free subset of `game.read`, `chat.read`, `chat.write`, `net.send`, `hooks.raw`, `game.control`, `net.http` | `bad_capability`, `bad_type` |
+| `capabilities` | array | duplicate-free subset of `game.read`, `chat.read`, `chat.write`, `net.send`, `hooks.raw`, `game.control`, `net.http`, `game.sim` | `bad_capability`, `bad_type` |
 | `affects_simulation` | boolean | must be a JSON boolean (`1` is refused) | `bad_type` |
 | `dependencies` | array | at most 16 objects, see below | `bad_dependency`, `bad_type` |
 | `replaces` | array | optional; same entries as `dependencies`, see below | `bad_replaces`, `bad_type` |
 | `net_hosts` | array | optional; 1 to 4 distinct host names, present exactly when `capabilities` holds `net.http`, see below | `bad_net_hosts`, `bad_type` |
 | `min_core` | string | optional; the oldest W2R Mod Loader core the plugin runs on, a plain `MAJOR.MINOR.PATCH` (no pre-release), see below | `bad_min_core`, `bad_type` |
+| `map_sections` | array | optional, **draft**; 1 to 4 objects `{tag, ver, max_bytes}`, only with `game.sim`, see below | `bad_map_sections`, `bad_type` |
+| (simulation) | | `game.sim` in `capabilities` with `affects_simulation: false` is refused; checked after the script rule | `bad_sim` |
 | (script) | | a `.lua` entry with `affects_simulation: true`, or with a capability other than `chat.read`, `chat.write`, `game.read`, `game.control` or `net.http`, is refused; checked after `affects_simulation` | `bad_script` |
 
 Notes:
@@ -95,6 +97,19 @@ Notes:
   above the installed core, and says which core it needs; the in-game host does not load such a
   plugin. A manager or core that predates the field sees an unknown field and skips the version, so
   the version is simply not offered to it. It is checked after `net_hosts`.
+- **`map_sections`** (optional, **draft**: may change until the first plugin ships with it) names the map
+  sections a plugin reads (abi.md, "Map sections"). Each entry is exactly `{"tag": ..., "ver": ...,
+  "max_bytes": ...}`. `tag` is 4 characters of `A-Z`, `0-9` and space, not starting with a space, not one
+  of the 21 tags the game reads itself (`TYPE`, `VER `, `DESC`, `OWNR`, `ERA `, `ERAX`, `DIM `, `UDTA`,
+  `ALOW`, `UGRD`, `SIDE`, `SGLD`, `SLBR`, `SOIL`, `AIPL`, `SIGN`, `MTXM`, `SQM `, `OILM`, `REGM`, `UNIT`)
+  and not repeated in the list. `ver` is the map `VER` value that asks for the section, an integer 20 to
+  255 (several entries may share it). `max_bytes` is the largest section the host hands over, 1 to
+  4,194,304. The list needs `game.sim` in `capabilities`; any mismatch is `bad_map_sections` (`bad_type`
+  if it is not an array). It is checked last, after `min_core`. A core that predates the field sees an
+  unknown field, so give such a plugin a `min_core`.
+- **`game.sim`** (capability, **draft**) is for a plugin that changes the simulation through the host's
+  services. It is valid only with `affects_simulation: true` (`bad_sim` otherwise) and never in a script
+  plugin (`bad_script`).
 - **`replaces`** (optional, absent means none) lists plugins this one supersedes, for a rename, a
   merge or a successor. Entries have the same shape and rules as `dependencies` (`id`,
   `version_req`, at most 16, no repeats, not the plugin's own id), and an id may not appear in both
@@ -118,8 +133,9 @@ then each field in the order of the table above (`bad_script` after `affects_sim
 | `not_json` | invalid UTF-8 or JSON, BOM, `NaN`, runaway nesting |
 | `duplicate_key` | an object repeats a key |
 | `not_object` | top level is not an object |
-| `unknown_field` / `missing_field` | a required field is missing or one outside the fifteen is present |
-| `bad_schema`, `bad_id`, `bad_version`, `bad_entry`, `bad_abi`, `bad_build`, `bad_capability`, `bad_dependency`, `bad_replaces`, `bad_net_hosts`, `bad_min_core` | that field violates its rule |
+| `unknown_field` / `missing_field` | a required field is missing or one outside the sixteen is present |
+| `bad_schema`, `bad_id`, `bad_version`, `bad_entry`, `bad_abi`, `bad_build`, `bad_capability`, `bad_dependency`, `bad_replaces`, `bad_net_hosts`, `bad_min_core`, `bad_map_sections` | that field violates its rule |
+| `bad_sim` | `game.sim` without `affects_simulation: true` |
 | `bad_script` | a `.lua` entry asks for a capability a script cannot use, or `affects_simulation: true` |
 | `bad_type` | wrong JSON type for a container or boolean field |
 | `bad_string` | empty, or contains a control character |

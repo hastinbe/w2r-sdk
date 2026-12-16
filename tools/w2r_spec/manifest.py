@@ -8,8 +8,11 @@ FIELDS = {
     "schema", "id", "name", "version", "author", "description", "entry", "abi",
     "game_builds", "capabilities", "affects_simulation", "dependencies",
 }
-OPTIONAL_FIELDS = {"replaces", "net_hosts", "min_core"}
-CAPABILITIES = {"game.read", "chat.read", "chat.write", "net.send", "hooks.raw", "game.control", "net.http"}
+OPTIONAL_FIELDS = {"replaces", "net_hosts", "min_core", "map_sections"}
+CAPABILITIES = {"game.read", "chat.read", "chat.write", "net.send", "hooks.raw", "game.control", "net.http", "game.sim"}
+# The PUD section tags the game reads itself; a plugin cannot claim one.
+GAME_MAP_TAGS = {"TYPE", "VER ", "DESC", "OWNR", "ERA ", "ERAX", "DIM ", "UDTA", "ALOW", "UGRD", "SIDE", "SGLD", "SLBR", "SOIL", "AIPL", "SIGN", "MTXM", "SQM ", "OILM", "REGM", "UNIT"}
+MAP_TAG_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 "
 RESERVED_DEVICES = {"CON", "PRN", "AUX", "NUL"} | {"COM%d" % i for i in range(1, 10)} | {
     "LPT%d" % i for i in range(1, 10)
 }
@@ -170,6 +173,32 @@ def _min_core_ok(doc):
     return None
 
 
+def _map_sections_ok(doc):
+    """`map_sections`: 1 to 4 `{tag, ver, max_bytes}` objects, only with `game.sim`."""
+    if "map_sections" not in doc:
+        return None
+    items = doc["map_sections"]
+    if not isinstance(items, list):
+        return "bad_type"
+    if "game.sim" not in doc["capabilities"] or not 1 <= len(items) <= 4:
+        return "bad_map_sections"
+    tags = set()
+    for item in items:
+        if not isinstance(item, dict) or set(item) != {"tag", "ver", "max_bytes"}:
+            return "bad_map_sections"
+        tag, ver, size = item["tag"], item["ver"], item["max_bytes"]
+        if not isinstance(tag, str) or len(tag) != 4 or tag[0] == " ":
+            return "bad_map_sections"
+        if not all(c in MAP_TAG_CHARS for c in tag) or tag in GAME_MAP_TAGS or tag in tags:
+            return "bad_map_sections"
+        tags.add(tag)
+        if not _is_int(ver) or not 20 <= ver <= 255:
+            return "bad_map_sections"
+        if not _is_int(size) or not 1 <= size <= 4 * 1024 * 1024:
+            return "bad_map_sections"
+    return None
+
+
 def validate_manifest(raw):
     if len(raw) > MAX_BYTES:
         return "too_large"
@@ -205,6 +234,8 @@ def validate_manifest(raw):
     if doc["entry"].endswith(SCRIPT_SUFFIX) and (
             doc["affects_simulation"] or set(doc["capabilities"]) - SCRIPT_CAPABILITIES):
         return "bad_script"
+    if "game.sim" in doc["capabilities"] and not doc["affects_simulation"]:
+        return "bad_sim"
     err = _deps_ok(doc["dependencies"], doc["id"])
     if err:
         return err
@@ -212,4 +243,4 @@ def validate_manifest(raw):
         err = _replaces_ok(doc["replaces"], doc["id"], doc["dependencies"])
         if err:
             return err
-    return _net_hosts_ok(doc) or _min_core_ok(doc) or "ok"
+    return _net_hosts_ok(doc) or _min_core_ok(doc) or _map_sections_ok(doc) or "ok"

@@ -263,6 +263,70 @@ match ending), and once at the start of a match. A plugin whose art or sound wor
 extension switches it on when its id is in the list and off when it is not. The list is valid only
 during the callback. A plugin loaded late asks with `extension_active` instead of waiting for an event.
 
+## Map sections
+
+**Draft (ABI 1.11.0, core 2.314.0, not released).** The shapes below work in the game today and may still
+change until the first plugin ships with them. The wider plan they belong to is the sketch
+`docs/sim-services-draft.md` on the branch of the same name.
+
+A plugin can keep its own data in a map file, in a PUD section of its own, and have the game load such a map.
+It declares the section in its manifest and replaces nothing in the game:
+
+```json
+"capabilities": ["game.sim"],
+"affects_simulation": true,
+"map_sections": [{"tag": "TRIG", "ver": 20, "max_bytes": 1048588}]
+```
+
+- **The `VER` turns it on.** The game by itself refuses a map whose `VER` is not 17 or 19. While a plugin
+  that declares `ver` is loaded, a map with that `VER` passes the game's map check and loads; the game is
+  told the map's version is 19. With no such plugin loaded the game runs its own code untouched and refuses
+  the map as it always has.
+- **The section is required.** A map with a declared `VER` must hold each tag declared for that `VER`
+  exactly once, at most `max_bytes` long, anywhere in the file. The host refuses the map otherwise (missing,
+  there twice, too large), both in the map check that the map lists and the lobby use and at the load,
+  without asking the plugin.
+- **A stray section is ignored.** A declared tag in a map with an ordinary `VER` is not read and the plugin
+  is not told: the map plays as a plain map.
+- **One owner.** Two plugins may not declare the same tag, nor the same `ver`. The first to load keeps it;
+  the second gets an error line in the log and none of its sections.
+
+```c
+typedef struct W2rEvtMapSection {
+    uint32_t struct_size;
+    uint32_t flags;         /* reserved, 0 */
+    char tag[4];
+    uint32_t ver;           /* the file's VER value */
+    const uint8_t *data;    /* the section's body, without its 8-byte tag and length */
+    uint32_t len;
+} W2rEvtMapSection;
+
+W2rStatus map_load_fail(void *token, W2rStr code, W2rStr detail);
+```
+
+`W2R_EVT_MAP_SECTION` (20, needs `game.sim`) is sent to the plugin that declared the tag, once for each of
+its sections, when the game loads the map: on the main thread, after the host's own checks and before the
+game reads the file. `data` is valid only during the callback. The plugin checks its data there and, for a
+map it cannot run, calls `map_load_fail` (appended after `music_files`:
+`host->struct_size >= W2R_HOST_MAP_SECTIONS_SIZE`):
+
+- `code` is 1 to 32 bytes of `a-z`, `0-9` and `_` (`bad_version`); `detail` is at most 256 bytes of text (a
+  JSON pointer, a sentence). Both go to the log; the player sees them on the title screen, where the game
+  returns to, as "Map not loaded: <plugin id> refused it (<code>: <detail>)".
+- It works only from the handler: `W2R_E_STATE` elsewhere, `W2R_E_DENIED` without `game.sim`,
+  `W2R_E_INVALID` for a bad code, `W2R_E_LIMIT` for a long one. The first call of a handler stands.
+- Returning without calling it accepts the map.
+
+A plugin that declared a section and is not subscribed, is disabled, or faults in the handler has not taken
+the map: the load is refused ("the plugin that runs it is not running"). So subscribe in `on_load`.
+
+Treat an accepted section as pending until `W2R_EVT_MATCH_START`: another section of the same map may still
+be refused after yours was accepted, and the game's own load may fail.
+
+Not built yet: a check-only call when a host picks a map (today the plugin is asked only at the load), the
+flags that tell a networked match or a recording, the map's name, the lobby rule that every player has the
+same plugin, and map sharing for tags other than `TRIG`. See `examples/map-section`.
+
 ## Game music
 
 Appended after `extension_active` (`host->struct_size >= W2R_HOST_MUSIC_SIZE`, ABI 1.8.0). Implicit, no
@@ -508,6 +572,8 @@ messages per second has the excess dropped before any plugin sees them.
 | `W2R_EVT_SHUTDOWN` 10 | none | none | the game is exiting |
 | `W2R_EVT_GAME_MODE` 11 | `W2rEvtGameMode` | none | the lobby's game modes changed (host choice, everyone's settings, or the host's message arrived), a recording is about to play, or playback or a match ended; `flags` bit 0 is Classic Balance, bit 2 is A* pathing, bit 1 says it is for a recording being played (replay, live watch), which is not a networked game (sent at every recording's start, with the recorded modes, and again without it when playback ends). Hosts only turn a mode on when every player has the mod and the plugin that declares it (for A* pathing the same build of it), so a plugin that gets the flag can rely on every machine having it |
 | `W2R_EVT_EXTENSIONS` 17 | `W2rEvtExtensions` | none | the map extensions in force for the next match changed (see "Map extensions in force"); `ids` are the manifests' ids |
+
+| `W2R_EVT_MAP_SECTION` 20 | `W2rEvtMapSection` | `game.sim` | draft: the game is loading a map that holds a section this plugin declared (see "Map sections") |
 
 `subscribe` for an event whose capability is not approved returns `W2R_E_DENIED`. New events are
 only added, with new ids.

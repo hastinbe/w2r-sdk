@@ -97,7 +97,8 @@ enum {
     W2R_EVT_KEY_CAPTURED = 16,  /* payload W2rEvtKey; the key the manager asked for (key_capture) */
     W2R_EVT_EXTENSIONS = 17,    /* payload W2rEvtExtensions; the map extensions in force for the next match changed */
     W2R_EVT_MUSIC = 18,         /* payload W2rEvtMusic; the music context or the song playing changed */
-    W2R_EVT_MUSIC_ASK = 19      /* payload W2rEvtMusic; the game is about to pick a song: last chance to set rules */
+    W2R_EVT_MUSIC_ASK = 19,     /* payload W2rEvtMusic; the game is about to pick a song: last chance to set rules */
+    W2R_EVT_MAP_SECTION = 20    /* payload W2rEvtMapSection; needs game.sim; a map with a section this plugin declared is loading */
 };
 
 typedef struct W2rEvent {
@@ -165,6 +166,17 @@ typedef struct W2rEvtGameMode {
 #define W2R_MUSIC_PLAYLIST_SHUFFLE 1       /* music_set_playlist flag: shuffle the order at each match start */
 #define W2R_MUSIC_PLAYLIST_FIRST 2         /* music_set_playlist flag: start with the first song, not a random one */
 #define W2R_MUSIC_SILENCE "silence"        /* the song id that plays nothing (contexts only) */
+
+/* Payload of W2R_EVT_MAP_SECTION. data is the section's body without its 8-byte tag and length,
+   valid only during the callback. */
+typedef struct W2rEvtMapSection {
+    uint32_t struct_size;
+    uint32_t flags;         /* reserved, 0 */
+    char tag[4];
+    uint32_t ver;           /* the file's VER value */
+    const uint8_t *data;
+    uint32_t len;
+} W2rEvtMapSection;
 
 typedef struct W2rEvtMusic {
     uint32_t struct_size;
@@ -837,6 +849,11 @@ typedef struct W2rHost {
     /* The .wav, .mp3 and .ogg file names in the plugin's data folder, sorted, separated by '\n', into buf (cap bytes,
        no NUL); *len_out is the full length. W2R_E_LIMIT when cap is too small. */
     W2rStatus (W2R_CALL *music_files)(void *token, char *buf, uint32_t cap, uint32_t *len_out);
+    /* Appended after music_files (ABI 1.11.0): host->struct_size >= W2R_HOST_MAP_SECTIONS_SIZE.
+       Refuses the map being loaded. Only from a W2R_EVT_MAP_SECTION handler (W2R_E_STATE elsewhere);
+       needs game.sim. code is 1 to 32 bytes of a-z 0-9 _; detail is at most 256 bytes of text for the
+       log and the player. */
+    W2rStatus (W2R_CALL *map_load_fail)(void *token, W2rStr code, W2rStr detail);
 } W2rHost;
 
 #define W2R_HOST_CREATE_UI_SIZE (offsetof(W2rHost, create_map_select) + sizeof(void *))
@@ -859,7 +876,8 @@ typedef struct W2rHost {
 #define W2R_HOST_CARD_BADGE_SIZE (offsetof(W2rHost, game_setting_set) + sizeof(void *))
 #define W2R_HOST_EXTENSION_SIZE (offsetof(W2rHost, extension_active) + sizeof(void *))
 #define W2R_HOST_MUSIC_SIZE ((uint32_t)(offsetof(W2rHost, music_now) + sizeof(void *)))
-#define W2R_HOST_MUSIC_FILES_SIZE ((uint32_t)sizeof(W2rHost))
+#define W2R_HOST_MUSIC_FILES_SIZE ((uint32_t)(offsetof(W2rHost, music_files) + sizeof(void *)))
+#define W2R_HOST_MAP_SECTIONS_SIZE ((uint32_t)sizeof(W2rHost))
 
 /* ---- plugin table: returned by the plugin ---------------------------------------------- */
 typedef struct W2rPlugin {
