@@ -1257,6 +1257,23 @@ pub struct W2rHost {
     /// elsewhere); needs `game.sim`. `code` is 1 to 32 bytes of `a-z 0-9 _` (`bad_version`), `detail`
     /// at most 256 bytes of text for the log and the player (a JSON pointer, a sentence).
     pub map_load_fail: unsafe extern "C" fn(token: *mut c_void, code: W2rStr, detail: W2rStr) -> W2rStatus,
+
+    // Appended after `map_load_fail` (ABI 1.11.0): check `struct_size >= W2R_HOST_BRIEFING_SIZE`.
+    /// Shows a briefing over the single-player match being played (or about to start) and pauses
+    /// the game until the player presses Continue. `title` is 0 to `W2R_MAX_BRIEFING_TITLE` bytes and
+    /// `text` 1 to `W2R_MAX_BRIEFING_TEXT` bytes of printable ASCII (the text also newlines);
+    /// `background` is one of the `W2R_BRIEFING_*` values. Needs `game.sim`. In a networked match, or
+    /// while a recording plays, it does nothing and returns `W2R_OK`, so a plugin's game state is the
+    /// same everywhere. Up to four wait their turn; `W2R_E_LIMIT` for a fifth. `W2R_E_INVALID` for text
+    /// outside the limits.
+    pub briefing_show: unsafe extern "C" fn(token: *mut c_void, title: W2rStr, text: W2rStr, background: u32) -> W2rStatus,
+    /// Names the map to start after the single-player match in progress is won: a file name
+    /// (`W2R_MAX_SCENARIO_FILE` bytes at most, no path separators, ending in `.pud`) in the folder
+    /// of the current map. The last one set before the victory wins; an empty name takes it back.
+    /// After the victory screen the host starts that map as a new match with the same setup (races,
+    /// opponents and options); when the file is missing the game returns to the menu. Needs
+    /// `game.sim`. In a networked match it does nothing and returns `W2R_OK`.
+    pub next_scenario_set: unsafe extern "C" fn(token: *mut c_void, file: W2rStr) -> W2rStatus,
 }
 
 /// `W2rCardBadge`: one label on one command button.
@@ -1768,7 +1785,20 @@ pub const W2R_HOST_MUSIC_SIZE: u32 =
 pub const W2R_HOST_MUSIC_FILES_SIZE: u32 =
     (core::mem::offset_of!(W2rHost, music_files) + core::mem::size_of::<usize>()) as u32;
 /// `struct_size` of a host that also has `map_load_fail` and sends `W2R_EVT_MAP_SECTION`.
-pub const W2R_HOST_MAP_SECTIONS_SIZE: u32 = core::mem::size_of::<W2rHost>() as u32;
+pub const W2R_HOST_MAP_SECTIONS_SIZE: u32 =
+    (core::mem::offset_of!(W2rHost, map_load_fail) + core::mem::size_of::<usize>()) as u32;
+/// `struct_size` of a host that also has `briefing_show` and `next_scenario_set`.
+pub const W2R_HOST_BRIEFING_SIZE: u32 = core::mem::size_of::<W2rHost>() as u32;
+
+/// `background` of `briefing_show`: the campaign briefing backgrounds.
+pub const W2R_BRIEFING_HUMAN: u32 = 0;
+pub const W2R_BRIEFING_ORC: u32 = 1;
+pub const W2R_BRIEFING_HUMAN_EXPANSION: u32 = 2;
+pub const W2R_BRIEFING_ORC_EXPANSION: u32 = 3;
+/// The longest briefing title and text, and the longest `next_scenario_set` file name.
+pub const W2R_MAX_BRIEFING_TITLE: u32 = 64;
+pub const W2R_MAX_BRIEFING_TEXT: u32 = 2000;
+pub const W2R_MAX_SCENARIO_FILE: u32 = 64;
 
 // Mirrors tests/abi_layout.c. Keep both in sync.
 const _: () = {
@@ -1856,7 +1886,7 @@ mod tests {
         assert_eq!(size_of::<W2rPlugin>(), 40);
         assert_eq!(size_of::<W2rUi>(), 88);
         assert_eq!(W2R_UI_TEXT_EDIT_SIZE, 64);
-        assert_eq!(size_of::<W2rHost>(), 504);
+        assert_eq!(size_of::<W2rHost>(), 520);
         assert_eq!(size_of::<W2rCardBadge>(), 32);
         assert_eq!(size_of::<W2rOverlay>(), 80);
         assert_eq!(W2R_HOST_MAP_FOLDER_SIZE, 192);

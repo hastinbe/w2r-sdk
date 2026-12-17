@@ -867,7 +867,24 @@ typedef struct W2rHost {
        needs game.sim. code is 1 to 32 bytes of a-z 0-9 _; detail is at most 256 bytes of text for the
        log and the player. */
     W2rStatus (W2R_CALL *map_load_fail)(void *token, W2rStr code, W2rStr detail);
+    /* Appended after map_load_fail (ABI 1.11.0): host->struct_size >= W2R_HOST_BRIEFING_SIZE.
+       Shows a briefing over the single-player match and pauses the game until Continue; title 0 to 64 and
+       text 1 to 2000 printable ASCII bytes (the text also newlines); background a W2R_BRIEFING_* value.
+       Needs game.sim. Does nothing, returning W2R_OK, in a networked match or over a recording. */
+    W2rStatus (W2R_CALL *briefing_show)(void *token, W2rStr title, W2rStr text, uint32_t background);
+    /* The map to start after the single-player match is won: a file name of at most 64 bytes, no path
+       separators, ending in .pud, in the current map's folder; the last one set wins, an empty name
+       takes it back. Needs game.sim. Does nothing, returning W2R_OK, in a networked match. */
+    W2rStatus (W2R_CALL *next_scenario_set)(void *token, W2rStr file);
 } W2rHost;
+
+#define W2R_BRIEFING_HUMAN 0
+#define W2R_BRIEFING_ORC 1
+#define W2R_BRIEFING_HUMAN_EXPANSION 2
+#define W2R_BRIEFING_ORC_EXPANSION 3
+#define W2R_MAX_BRIEFING_TITLE 64
+#define W2R_MAX_BRIEFING_TEXT 2000
+#define W2R_MAX_SCENARIO_FILE 64
 
 #define W2R_HOST_CREATE_UI_SIZE (offsetof(W2rHost, create_map_select) + sizeof(void *))
 #define W2R_HOST_MAP_FOLDER_SIZE (offsetof(W2rHost, create_map_folder) + sizeof(void *))
@@ -890,7 +907,8 @@ typedef struct W2rHost {
 #define W2R_HOST_EXTENSION_SIZE (offsetof(W2rHost, extension_active) + sizeof(void *))
 #define W2R_HOST_MUSIC_SIZE ((uint32_t)(offsetof(W2rHost, music_now) + sizeof(void *)))
 #define W2R_HOST_MUSIC_FILES_SIZE ((uint32_t)(offsetof(W2rHost, music_files) + sizeof(void *)))
-#define W2R_HOST_MAP_SECTIONS_SIZE ((uint32_t)sizeof(W2rHost))
+#define W2R_HOST_MAP_SECTIONS_SIZE (offsetof(W2rHost, map_load_fail) + sizeof(void *))
+#define W2R_HOST_BRIEFING_SIZE ((uint32_t)sizeof(W2rHost))
 
 /* ---- plugin table: returned by the plugin ---------------------------------------------- */
 typedef struct W2rPlugin {

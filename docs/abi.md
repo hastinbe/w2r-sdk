@@ -324,6 +324,33 @@ map it cannot run, calls `map_load_fail` (appended after `music_files`:
 A plugin that declared a section and is not subscribed, is disabled, or faults in the handler has not taken
 the map: the load is refused ("the plugin that runs it is not running"). So subscribe in `on_load`.
 
+### Briefing and next scenario
+
+```c
+W2rStatus briefing_show(void *token, W2rStr title, W2rStr text, uint32_t background);
+W2rStatus next_scenario_set(void *token, W2rStr file);
+```
+
+Both are appended after `map_load_fail` (`host->struct_size >= W2R_HOST_BRIEFING_SIZE`), need `game.sim`,
+and are for single player only.
+
+`briefing_show` puts the host's own briefing screen over the match: the title across the top, the text
+in a scrolling panel (printable ASCII and newlines, wrapped by the host), and a Continue button. The
+game is paused until the player continues (Enter, Space, Escape or a click). Called while a map loads
+(from the `W2R_EVT_MAP_SECTION` handler) the briefing is shown before the match's first step; called
+during a match it pauses the match. `background` picks the panel's colours: `W2R_BRIEFING_HUMAN`,
+`_ORC`, `_HUMAN_EXPANSION`, `_ORC_EXPANSION`. In a networked match, or while a recording plays, nothing is
+shown and the call returns `W2R_OK`. Up to four briefings wait their turn; `W2R_E_LIMIT` for a fifth.
+Limits: title 0 to 64 bytes, text 1 to 2000, `W2R_E_INVALID` outside them. A briefing waiting when the
+player leaves the match is dropped. The campaign's own briefing screen is not used: it ends in the next
+campaign mission and campaign progress.
+
+`next_scenario_set` names the map to start after the match in progress is won: a file name of at most 64
+bytes, no path separators, ending in `.pud`, in the folder of the current map. The last call before the
+victory stands; an empty name takes it back. After the victory screen the host starts that map as a
+new match with the same setup (races, opponents, options). A file that is not there, or a defeat, returns
+to the menu as usual. In a networked match it does nothing and returns `W2R_OK`.
+
 Treat an accepted section as pending until `W2R_EVT_MATCH_START`: another section of the same map may still
 be refused after yours was accepted, and the game's own load may fail.
 
