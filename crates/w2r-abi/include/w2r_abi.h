@@ -168,8 +168,8 @@ typedef struct W2rEvtGameMode {
 #define W2R_MUSIC_PLAYLIST_FIRST 2         /* music_set_playlist flag: start with the first song, not a random one */
 #define W2R_MUSIC_SILENCE "silence"        /* the song id that plays nothing (contexts only) */
 
-/* Payload of W2R_EVT_MAP_SECTION. data is the section's body without its 8-byte tag and length,
-   valid only during the callback. */
+/* Payload of W2R_EVT_MAP_SECTION. data is the section's body without its 8-byte tag and length; map
+   is the whole map file as the game read it. Both are valid only during the callback. */
 typedef struct W2rEvtMapSection {
     uint32_t struct_size;
     uint32_t flags;         /* reserved, 0 */
@@ -177,6 +177,8 @@ typedef struct W2rEvtMapSection {
     uint32_t ver;           /* the file's VER value */
     const uint8_t *data;
     uint32_t len;
+    const uint8_t *map;
+    uint32_t map_len;
 } W2rEvtMapSection;
 
 /* Payload of W2R_EVT_SIM_STEP. */

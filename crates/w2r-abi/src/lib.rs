@@ -296,7 +296,9 @@ pub struct W2rEvtMusic {
 }
 
 /// Payload of `W2R_EVT_MAP_SECTION` (docs/abi.md, "Map sections"). `data` is the section's body,
-/// without its 8-byte tag and length, and is valid only during the callback.
+/// without its 8-byte tag and length. `map` is the whole map file as the game read it, for a plugin
+/// whose section refers to the game's own (a unit by its index in `UNIT`). Both are valid only during
+/// the callback.
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct W2rEvtMapSection {
@@ -308,6 +310,8 @@ pub struct W2rEvtMapSection {
     pub ver: u32,
     pub data: *const u8,
     pub len: u32,
+    pub map: *const u8,
+    pub map_len: u32,
 }
 
 /// Payload of `W2R_EVT_SIM_STEP` (docs/abi.md, "The game step").

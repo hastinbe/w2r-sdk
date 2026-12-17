@@ -44,6 +44,7 @@ CHECK(W2R_EVT_MAP_SECTION == 20);
 CHECK(W2R_HOST_MAP_SECTIONS_SIZE == offsetof(W2rHost, map_load_fail) + sizeof(void *));
 CHECK(W2R_HOST_MAP_SECTIONS_SIZE > W2R_HOST_MUSIC_FILES_SIZE);
 CHECK(offsetof(W2rEvtMapSection, tag) == 8 && offsetof(W2rEvtMapSection, data) == 16);
+CHECK(offsetof(W2rEvtMapSection, map) == (sizeof(void *) == 4 ? 24 : 32));
 CHECK(W2R_EVT_SIM_STEP == 21);
 CHECK(sizeof(W2rEvtSimStep) == 20 && offsetof(W2rEvtSimStep, local_player) == 16);
 CHECK(W2R_EVT_EXTENSIONS == 17);

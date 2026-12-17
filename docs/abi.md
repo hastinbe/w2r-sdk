@@ -299,6 +299,8 @@ typedef struct W2rEvtMapSection {
     uint32_t ver;           /* the file's VER value */
     const uint8_t *data;    /* the section's body, without its 8-byte tag and length */
     uint32_t len;
+    const uint8_t *map;     /* the whole map file, as the game read it */
+    uint32_t map_len;
 } W2rEvtMapSection;
 
 W2rStatus map_load_fail(void *token, W2rStr code, W2rStr detail);
@@ -306,7 +308,9 @@ W2rStatus map_load_fail(void *token, W2rStr code, W2rStr detail);
 
 `W2R_EVT_MAP_SECTION` (20, needs `game.sim`) is sent to the plugin that declared the tag, once for each of
 its sections, when the game loads the map: on the main thread, after the host's own checks and before the
-game reads the file. `data` is valid only during the callback. The plugin checks its data there and, for a
+game reads the file. `data` and `map` are valid only during the callback. `map` is there for a section
+that refers to the game's own sections (a unit by its index in `UNIT`); the plugin reads it and changes
+nothing in it. The plugin checks its data there and, for a
 map it cannot run, calls `map_load_fail` (appended after `music_files`:
 `host->struct_size >= W2R_HOST_MAP_SECTIONS_SIZE`):
 
