@@ -331,16 +331,20 @@ W2rStatus briefing_show(void *token, W2rStr title, W2rStr text, uint32_t backgro
 W2rStatus next_scenario_set(void *token, W2rStr file);
 ```
 
-Both are appended after `map_load_fail` (`host->struct_size >= W2R_HOST_BRIEFING_SIZE`), need `game.sim`,
-and are for single player only.
+Both are appended after `map_load_fail` (`host->struct_size >= W2R_HOST_BRIEFING_SIZE`), need `game.sim`.
+`briefing_show` works in single player and (as a panel) in networked matches; `next_scenario_set` is for single
+player only.
 
 `briefing_show` puts the host's own briefing screen over the match: the title across the top, the text
 in a scrolling panel (printable ASCII and newlines, wrapped by the host), and a Continue button. The
 game is paused until the player continues (Enter, Space, Escape or a click). Called while a map loads
 (from the `W2R_EVT_MAP_SECTION` handler) the briefing is shown before the match's first step; called
 during a match it pauses the match. `background` picks the panel's colours: `W2R_BRIEFING_HUMAN`,
-`_ORC`, `_HUMAN_EXPANSION`, `_ORC_EXPANSION`. In a networked match, or while a recording plays, nothing is
-shown and the call returns `W2R_OK`. Up to four briefings wait their turn; `W2R_E_LIMIT` for a fifth.
+`_ORC`, `_HUMAN_EXPANSION`, `_ORC_EXPANSION`. While a recording plays nothing is shown and the call returns
+`W2R_OK`. In a networked match the game is never paused (every machine must keep stepping together): the host
+shows a smaller panel at the top of the screen over the running match, with a Close button; it closes by itself
+after 8 s plus 60 ms per character of text (at most 45 s), and clicks land on the map except over the panel. The
+call is local: a plugin calls it only on the machine whose player the briefing is for (compare `local_player`). Up to four briefings wait their turn; `W2R_E_LIMIT` for a fifth.
 Limits: title 0 to 64 bytes, text 1 to 2000, `W2R_E_INVALID` outside them. A briefing waiting when the
 player leaves the match is dropped. The campaign's own briefing screen is not used: it ends in the next
 campaign mission and campaign progress.
