@@ -1279,6 +1279,15 @@ pub struct W2rHost {
     /// as a list beside the text. The list belongs to the one briefing that follows and is then forgotten;
     /// an empty string takes it back. Needs `game.sim`. `W2R_E_INVALID` outside the limits.
     pub briefing_objectives_set: unsafe extern "C" fn(token: *mut c_void, objectives: W2rStr) -> W2rStatus,
+    // Appended after `briefing_objectives_set` (ABI 1.11.0): check `struct_size >= W2R_HOST_CUES_SIZE`.
+    /// Marks a tile on the minimap and on the map for the local player only (the same mark a teammate's
+    /// ping makes, nothing is sent): `x` and `y` are tile numbers, 0 to 127. Needs `game.sim`. Does nothing,
+    /// returning `W2R_OK`, outside a match, for an observer, or with pings switched off. `W2R_E_INVALID` off the map.
+    pub minimap_ping: unsafe extern "C" fn(token: *mut c_void, x: u32, y: u32) -> W2rStatus,
+    /// Plays a sound for the local player only: `alert`, `chime` or `blip` (the mod's own tones), or a
+    /// `.wav` file under the game's `Data` folder (a relative path of at most 64 bytes, no `..`, drive or
+    /// leading slash). Needs `game.sim`. A missing file is `W2R_E_NOT_FOUND`, a bad name `W2R_E_INVALID`.
+    pub sound_play: unsafe extern "C" fn(token: *mut c_void, name: W2rStr) -> W2rStatus,
 }
 
 /// `W2rCardBadge`: one label on one command button.
@@ -1793,7 +1802,10 @@ pub const W2R_HOST_MUSIC_FILES_SIZE: u32 =
 pub const W2R_HOST_MAP_SECTIONS_SIZE: u32 =
     (core::mem::offset_of!(W2rHost, map_load_fail) + core::mem::size_of::<usize>()) as u32;
 /// `struct_size` of a host that also has `briefing_show`, `next_scenario_set` and `briefing_objectives_set`.
-pub const W2R_HOST_BRIEFING_SIZE: u32 = core::mem::size_of::<W2rHost>() as u32;
+pub const W2R_HOST_BRIEFING_SIZE: u32 =
+    (core::mem::offset_of!(W2rHost, briefing_objectives_set) + core::mem::size_of::<usize>()) as u32;
+/// `struct_size` of a host that also has `minimap_ping` and `sound_play`.
+pub const W2R_HOST_CUES_SIZE: u32 = core::mem::size_of::<W2rHost>() as u32;
 
 /// `background` of `briefing_show`: the campaign briefing backgrounds.
 pub const W2R_BRIEFING_HUMAN: u32 = 0;
@@ -1850,7 +1862,7 @@ mod tests {
         assert_eq!(W2R_UI_COLOR_EDIT_SIZE, 36);
         assert_eq!(W2R_UI_COMBO_SIZE, 40);
         assert_eq!(W2R_UI_BUTTON_ROW_SIZE, 44);
-        assert_eq!(size_of::<W2rHost>(), 256);
+        assert_eq!(size_of::<W2rHost>(), 276);
         assert_eq!(W2R_HOST_MAP_PATH_SIZE, 208);
         assert_eq!(W2R_HOST_OVERLAY_DRAW_SIZE, 212);
         assert_eq!(W2R_HOST_CARD_BADGE_SIZE, 224);
@@ -1894,7 +1906,7 @@ mod tests {
         assert_eq!(size_of::<W2rPlugin>(), 40);
         assert_eq!(size_of::<W2rUi>(), 88);
         assert_eq!(W2R_UI_TEXT_EDIT_SIZE, 64);
-        assert_eq!(size_of::<W2rHost>(), 520);
+        assert_eq!(size_of::<W2rHost>(), 544);
         assert_eq!(size_of::<W2rCardBadge>(), 32);
         assert_eq!(size_of::<W2rOverlay>(), 80);
         assert_eq!(W2R_HOST_MAP_FOLDER_SIZE, 192);

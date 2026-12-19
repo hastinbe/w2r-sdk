@@ -876,6 +876,16 @@ typedef struct W2rHost {
        separators, ending in .pud, in the current map's folder; the last one set wins, an empty name
        takes it back. Needs game.sim. Does nothing, returning W2R_OK, in a networked match. */
     W2rStatus (W2R_CALL *next_scenario_set)(void *token, W2rStr file);
+    /* ... then briefing_objectives_set (see abi.md). */
+    W2rStatus (W2R_CALL *briefing_objectives_set)(void *token, W2rStr objectives);
+    /* Appended after briefing_objectives_set (ABI 1.11.0): host->struct_size >= W2R_HOST_CUES_SIZE.
+       Marks tile x,y (0 to 127) on the minimap and the map for the local player only; needs game.sim.
+       Nothing happens, returning W2R_OK, outside a match, for an observer or with pings off. */
+    W2rStatus (W2R_CALL *minimap_ping)(void *token, uint32_t x, uint32_t y);
+    /* Plays a sound for the local player only: "alert", "chime", "blip", or a .wav file under the game's
+       Data folder (relative path, at most 64 bytes, no .., drive or leading slash); needs game.sim.
+       W2R_E_NOT_FOUND for a missing file, W2R_E_INVALID for a bad name. */
+    W2rStatus (W2R_CALL *sound_play)(void *token, W2rStr name);
 } W2rHost;
 
 #define W2R_BRIEFING_HUMAN 0
@@ -908,7 +918,8 @@ typedef struct W2rHost {
 #define W2R_HOST_MUSIC_SIZE ((uint32_t)(offsetof(W2rHost, music_now) + sizeof(void *)))
 #define W2R_HOST_MUSIC_FILES_SIZE ((uint32_t)(offsetof(W2rHost, music_files) + sizeof(void *)))
 #define W2R_HOST_MAP_SECTIONS_SIZE (offsetof(W2rHost, map_load_fail) + sizeof(void *))
-#define W2R_HOST_BRIEFING_SIZE ((uint32_t)sizeof(W2rHost))
+#define W2R_HOST_BRIEFING_SIZE ((uint32_t)(offsetof(W2rHost, briefing_objectives_set) + sizeof(void *)))
+#define W2R_HOST_CUES_SIZE ((uint32_t)sizeof(W2rHost))
 
 /* ---- plugin table: returned by the plugin ---------------------------------------------- */
 typedef struct W2rPlugin {

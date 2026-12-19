@@ -367,6 +367,25 @@ Not built yet: a check-only call when a host picks a map (today the plugin is as
 flags that tell a networked match or a recording, the map's name, the lobby rule that every player has the
 same plugin, and map sharing for tags other than `TRIG`. See `examples/map-section`.
 
+### Minimap ping and sound for the local player
+
+```c
+W2rStatus minimap_ping(void *token, uint32_t x, uint32_t y);
+W2rStatus sound_play(void *token, W2rStr name);
+```
+
+Both are appended after `briefing_objectives_set` (`host->struct_size >= W2R_HOST_CUES_SIZE`) and need
+`game.sim`. They act on this player's copy only and send nothing, so a plugin that runs in step on every copy
+(a trigger engine) calls them on the copies that should show the cue.
+
+`minimap_ping` marks tile `x`,`y` (0 to 127) on the minimap and on the map, the same mark and chime a
+teammate's ping makes. It does nothing, returning `W2R_OK`, outside a match, for an observer or with pings
+switched off; a tile off the map is `W2R_E_INVALID`.
+
+`sound_play` plays `alert`, `chime` or `blip` (the mod's own tones) or a `.wav` file under the game's `Data`
+folder, named by a relative path of at most 64 bytes with no `..`, drive letter or leading slash. A missing
+file is `W2R_E_NOT_FOUND`, a bad name `W2R_E_INVALID`. The sound plays once, in the background.
+
 ## The game step
 
 **Draft (ABI 1.11.0, core 2.315.0, not released).** May change until the first plugin ships with it.
