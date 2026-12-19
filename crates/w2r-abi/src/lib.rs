@@ -1274,6 +1274,11 @@ pub struct W2rHost {
     /// opponents and options); when the file is missing the game returns to the menu. Needs
     /// `game.sim`. In a networked match it does nothing and returns `W2R_OK`.
     pub next_scenario_set: unsafe extern "C" fn(token: *mut c_void, file: W2rStr) -> W2rStatus,
+    /// Gives the next `briefing_show` of this plugin an objectives list: 0 to `W2R_MAX_BRIEFING_OBJECTIVES`
+    /// lines separated by `\n`, each 1 to `W2R_MAX_BRIEFING_OBJECTIVE` bytes of printable ASCII, shown
+    /// as a list beside the text. The list belongs to the one briefing that follows and is then forgotten;
+    /// an empty string takes it back. Needs `game.sim`. `W2R_E_INVALID` outside the limits.
+    pub briefing_objectives_set: unsafe extern "C" fn(token: *mut c_void, objectives: W2rStr) -> W2rStatus,
 }
 
 /// `W2rCardBadge`: one label on one command button.
@@ -1787,7 +1792,7 @@ pub const W2R_HOST_MUSIC_FILES_SIZE: u32 =
 /// `struct_size` of a host that also has `map_load_fail` and sends `W2R_EVT_MAP_SECTION`.
 pub const W2R_HOST_MAP_SECTIONS_SIZE: u32 =
     (core::mem::offset_of!(W2rHost, map_load_fail) + core::mem::size_of::<usize>()) as u32;
-/// `struct_size` of a host that also has `briefing_show` and `next_scenario_set`.
+/// `struct_size` of a host that also has `briefing_show`, `next_scenario_set` and `briefing_objectives_set`.
 pub const W2R_HOST_BRIEFING_SIZE: u32 = core::mem::size_of::<W2rHost>() as u32;
 
 /// `background` of `briefing_show`: the campaign briefing backgrounds.
@@ -1798,6 +1803,9 @@ pub const W2R_BRIEFING_ORC_EXPANSION: u32 = 3;
 /// The longest briefing title and text, and the longest `next_scenario_set` file name.
 pub const W2R_MAX_BRIEFING_TITLE: u32 = 64;
 pub const W2R_MAX_BRIEFING_TEXT: u32 = 2000;
+/// The most objectives a briefing lists, and the longest one.
+pub const W2R_MAX_BRIEFING_OBJECTIVES: u32 = 8;
+pub const W2R_MAX_BRIEFING_OBJECTIVE: u32 = 120;
 pub const W2R_MAX_SCENARIO_FILE: u32 = 64;
 
 // Mirrors tests/abi_layout.c. Keep both in sync.

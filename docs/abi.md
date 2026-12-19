@@ -329,9 +329,10 @@ the map: the load is refused ("the plugin that runs it is not running"). So subs
 ```c
 W2rStatus briefing_show(void *token, W2rStr title, W2rStr text, uint32_t background);
 W2rStatus next_scenario_set(void *token, W2rStr file);
+W2rStatus briefing_objectives_set(void *token, W2rStr objectives);
 ```
 
-Both are appended after `map_load_fail` (`host->struct_size >= W2R_HOST_BRIEFING_SIZE`), need `game.sim`.
+All three are appended after `map_load_fail` (`host->struct_size >= W2R_HOST_BRIEFING_SIZE`), need `game.sim`.
 `briefing_show` works in single player and (as a panel) in networked matches; `next_scenario_set` is for single
 player only.
 
@@ -348,6 +349,10 @@ call is local: a plugin calls it only on the machine whose player the briefing i
 Limits: title 0 to 64 bytes, text 1 to 2000, `W2R_E_INVALID` outside them. A briefing waiting when the
 player leaves the match is dropped. The campaign's own briefing screen is not used: it ends in the next
 campaign mission and campaign progress.
+
+`briefing_objectives_set` gives this plugin's next `briefing_show` an objectives list: 0 to 8 lines separated by `\n`, each 1 to 120 bytes of printable ASCII (`W2R_E_INVALID` outside that). The full-screen briefing lists them under an "Objectives" header beside the text; the networked panel adds them under the text. The list belongs to the one briefing that follows and is then forgotten; an empty string takes it back. The call is local, like `briefing_show`.
+
+The full-screen briefing (single player) also plays the game's war room song, the human one or the orc one by the picture, through the music rules (`music_set_context` with `W2R_MUSIC_CTX_BRIEFING` changes it), and gives the match's song back on Continue. The networked panel leaves the music alone.
 
 `next_scenario_set` names the map to start after the match in progress is won: a file name of at most 64
 bytes, no path separators, ending in `.pud`, in the folder of the current map. The last call before the
