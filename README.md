@@ -8,7 +8,7 @@ What you need to write a plugin for the W2R Mod Loader (Warcraft II Remastered),
   The mod loader and the plugin publisher use the same code, so what passes here passes there.
 - `crates/w2r-preview`: PUD parsing and map preview rendering.
 - `docs/`: [abi.md](docs/abi.md), [manifest.md](docs/manifest.md), [index.md](docs/index.md),
-  [plugin-dev-setup.md](docs/plugin-dev-setup.md), and `docs/vectors/` (test vectors both the Rust
+  [plugin-dev-setup.md](docs/plugin-dev-setup.md), [map-triggers.md](docs/map-triggers.md) (draft), and `docs/vectors/` (test vectors both the Rust
   and the Python reference implementations must pass).
 - `examples/`: a small script plugin that uses the plugin API (`lua-readout`) and a native one that
   draws on the map view every frame (`overlay-draw`).
