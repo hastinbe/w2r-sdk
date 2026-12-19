@@ -263,6 +263,165 @@ match ending), and once at the start of a match. A plugin whose art or sound wor
 extension switches it on when its id is in the list and off when it is not. The list is valid only
 during the callback. A plugin loaded late asks with `extension_active` instead of waiting for an event.
 
+## Map sections
+
+**Draft (ABI 1.11.0, core 2.314.0, not released).** The shapes below work in the game today and may still
+change until the first plugin ships with them. The wider plan they belong to is the sketch
+`docs/sim-services-draft.md` on the branch of the same name.
+
+A plugin can keep its own data in a map file, in a PUD section of its own, and have the game load such a map.
+It declares the section in its manifest and replaces nothing in the game:
+
+```json
+"capabilities": ["game.sim"],
+"affects_simulation": true,
+"map_sections": [{"tag": "TRIG", "ver": 20, "max_bytes": 1048588}]
+```
+
+- **The `VER` turns it on.** The game by itself refuses a map whose `VER` is not 17 or 19. While a plugin
+  that declares `ver` is loaded, a map with that `VER` passes the game's map check and loads; the game is
+  told the map's version is 19. With no such plugin loaded the game runs its own code untouched and refuses
+  the map as it always has.
+- **The section is required.** A map with a declared `VER` must hold each tag declared for that `VER`
+  exactly once, at most `max_bytes` long, anywhere in the file. The host refuses the map otherwise (missing,
+  there twice, too large), both in the map check that the map lists and the lobby use and at the load,
+  without asking the plugin.
+- **A stray section is ignored.** A declared tag in a map with an ordinary `VER` is not read and the plugin
+  is not told: the map plays as a plain map.
+- **One owner.** Two plugins may not declare the same tag, nor the same `ver`. The first to load keeps it;
+  the second gets an error line in the log and none of its sections.
+
+```c
+typedef struct W2rEvtMapSection {
+    uint32_t struct_size;
+    uint32_t flags;         /* reserved, 0 */
+    char tag[4];
+    uint32_t ver;           /* the file's VER value */
+    const uint8_t *data;    /* the section's body, without its 8-byte tag and length */
+    uint32_t len;
+    const uint8_t *map;     /* the whole map file, as the game read it */
+    uint32_t map_len;
+} W2rEvtMapSection;
+
+W2rStatus map_load_fail(void *token, W2rStr code, W2rStr detail);
+```
+
+`W2R_EVT_MAP_SECTION` (20, needs `game.sim`) is sent to the plugin that declared the tag, once for each of
+its sections, when the game loads the map: on the main thread, after the host's own checks and before the
+game reads the file. `data` and `map` are valid only during the callback. `map` is there for a section
+that refers to the game's own sections (a unit by its index in `UNIT`); the plugin reads it and changes
+nothing in it. The plugin checks its data there and, for a
+map it cannot run, calls `map_load_fail` (appended after `music_files`:
+`host->struct_size >= W2R_HOST_MAP_SECTIONS_SIZE`):
+
+- `code` is 1 to 32 bytes of `a-z`, `0-9` and `_` (`bad_version`); `detail` is at most 256 bytes of text (a
+  JSON pointer, a sentence). Both go to the log; the player sees them on the title screen, where the game
+  returns to, as "Map not loaded: <plugin id> refused it (<code>: <detail>)".
+- It works only from the handler: `W2R_E_STATE` elsewhere, `W2R_E_DENIED` without `game.sim`,
+  `W2R_E_INVALID` for a bad code, `W2R_E_LIMIT` for a long one. The first call of a handler stands.
+- Returning without calling it accepts the map.
+
+A plugin that declared a section and is not subscribed, is disabled, or faults in the handler has not taken
+the map: the load is refused ("the plugin that runs it is not running"). So subscribe in `on_load`.
+
+### Briefing and next scenario
+
+```c
+W2rStatus briefing_show(void *token, W2rStr title, W2rStr text, uint32_t background);
+W2rStatus next_scenario_set(void *token, W2rStr file);
+W2rStatus briefing_objectives_set(void *token, W2rStr objectives);
+```
+
+All three are appended after `map_load_fail` (`host->struct_size >= W2R_HOST_BRIEFING_SIZE`), need `game.sim`.
+`briefing_show` works in single player and (as a panel) in networked matches; `next_scenario_set` is for single
+player only.
+
+`briefing_show` puts the host's own briefing screen over the match: the title across the top, the text
+in a scrolling panel (printable ASCII and newlines, wrapped by the host), and a Continue button. The
+game is paused until the player continues (Enter, Space, Escape or a click). Called while a map loads
+(from the `W2R_EVT_MAP_SECTION` handler) the briefing is shown before the match's first step; called
+during a match it pauses the match. `background` picks the panel's colours: `W2R_BRIEFING_HUMAN`,
+`_ORC`, `_HUMAN_EXPANSION`, `_ORC_EXPANSION`. While a recording plays nothing is shown and the call returns
+`W2R_OK`. In a networked match the game is never paused (every machine must keep stepping together): the host
+shows a smaller panel at the top of the screen over the running match, with a Close button; it closes by itself
+after 8 s plus 60 ms per character of text (at most 45 s), and clicks land on the map except over the panel. The
+call is local: a plugin calls it only on the machine whose player the briefing is for (compare `local_player`). Up to four briefings wait their turn; `W2R_E_LIMIT` for a fifth.
+Limits: title 0 to 64 bytes, text 1 to 2000, `W2R_E_INVALID` outside them. A briefing waiting when the
+player leaves the match is dropped. The campaign's own briefing screen is not used: it ends in the next
+campaign mission and campaign progress.
+
+`briefing_objectives_set` gives this plugin's next `briefing_show` an objectives list: 0 to 8 lines separated by `\n`, each 1 to 120 bytes of printable ASCII (`W2R_E_INVALID` outside that). The full-screen briefing lists them under an "Objectives" header beside the text; the networked panel adds them under the text. The list belongs to the one briefing that follows and is then forgotten; an empty string takes it back. The call is local, like `briefing_show`.
+
+The full-screen briefing (single player) also plays the game's war room song, the human one or the orc one by the picture, through the music rules (`music_set_context` with `W2R_MUSIC_CTX_BRIEFING` changes it), and gives the match's song back on Continue. The networked panel leaves the music alone.
+
+`next_scenario_set` names the map to start after the match in progress is won: a file name of at most 64
+bytes, no path separators, ending in `.pud`, in the folder of the current map. The last call before the
+victory stands; an empty name takes it back. After the victory screen the host starts that map as a
+new match with the same setup (races, opponents, options). A file that is not there, or a defeat, returns
+to the menu as usual. In a networked match it does nothing and returns `W2R_OK`.
+
+Treat an accepted section as pending until `W2R_EVT_MATCH_START`: another section of the same map may still
+be refused after yours was accepted, and the game's own load may fail.
+
+Not built yet: a check-only call when a host picks a map (today the plugin is asked only at the load), the
+flags that tell a networked match or a recording, the map's name, the lobby rule that every player has the
+same plugin, and map sharing for tags other than `TRIG`. See `examples/map-section`.
+
+### Minimap ping and sound for the local player
+
+```c
+W2rStatus minimap_ping(void *token, uint32_t x, uint32_t y);
+W2rStatus sound_play(void *token, W2rStr name);
+```
+
+Both are appended after `briefing_objectives_set` (`host->struct_size >= W2R_HOST_CUES_SIZE`) and need
+`game.sim`. They act on this player's copy only and send nothing, so a plugin that runs in step on every copy
+(a trigger engine) calls them on the copies that should show the cue.
+
+`minimap_ping` marks tile `x`,`y` (0 to 127) on the minimap and on the map, the same mark and chime a
+teammate's ping makes. It does nothing, returning `W2R_OK`, outside a match, for an observer or with pings
+switched off; a tile off the map is `W2R_E_INVALID`.
+
+`sound_play` plays `alert`, `chime` or `blip` (the mod's own tones) or a `.wav` file under the game's `Data`
+folder, named by a relative path of at most 64 bytes with no `..`, drive letter or leading slash. A missing
+file is `W2R_E_NOT_FOUND`, a bad name `W2R_E_INVALID`. The sound plays once, in the background.
+
+## The game step
+
+**Draft (ABI 1.11.0, core 2.315.0, not released).** May change until the first plugin ships with it.
+
+```c
+typedef struct W2rEvtSimStep {
+    uint32_t struct_size;
+    uint32_t step;          /* steps of this match so far, this one included: 1 for the first */
+    uint32_t cycle;         /* the game's own cycle counter after this step */
+    uint32_t flags;         /* reserved, 0 */
+    uint8_t local_player;   /* 0 to 7; for display only */
+    uint8_t reserved[3];
+} W2rEvtSimStep;
+```
+
+`W2R_EVT_SIM_STEP` (21, needs `game.sim`) is sent after each step of the simulation: once each time the game
+has run its own unit update, on the main thread, in a match and in a recording. It is not sent while the game
+is paused, because the game runs no step then. A step has no fixed length: how many run in a second depends on
+the game speed.
+
+- `step` starts at 1 for the first step of a match and goes up by one an event. `cycle` is the game's own
+  counter, for comparing with what other game functions report.
+- Subscribers are called in the order their plugins loaded.
+- The host installs the step hook only when a plugin with `game.sim` is loaded.
+- Inside the handler the plugin may read and change game state through game functions and values found by
+  symbol name (`symbol_lookup`, with `hooks.raw`). `local_player` is for display: a decision about game state
+  that depends on it differs between machines and breaks sync.
+- Do not use `units_query`, `order_issue`, `peer_send` or `chat_send` to decide or change game state from the
+  handler: they are filtered by fog, go through the network, or differ between machines. The host does not
+  stop you yet.
+- If the host cannot deliver a step (it is in the middle of another plugin call), the step is lost and the
+  host logs an error once. This has not been seen to happen.
+
+Not built yet: the flags for a networked match and a recording, a step count that is kept across a saved
+game, and the state digest that catches two machines going apart.
+
 ## Game music
 
 Appended after `extension_active` (`host->struct_size >= W2R_HOST_MUSIC_SIZE`, ABI 1.8.0). Implicit, no
@@ -508,6 +667,9 @@ messages per second has the excess dropped before any plugin sees them.
 | `W2R_EVT_SHUTDOWN` 10 | none | none | the game is exiting |
 | `W2R_EVT_GAME_MODE` 11 | `W2rEvtGameMode` | none | the lobby's game modes changed (host choice, everyone's settings, or the host's message arrived), a recording is about to play, or playback or a match ended; `flags` bit 0 is Classic Balance, bit 2 is A* pathing, bit 1 says it is for a recording being played (replay, live watch), which is not a networked game (sent at every recording's start, with the recorded modes, and again without it when playback ends). Hosts only turn a mode on when every player has the mod and the plugin that declares it (for A* pathing the same build of it), so a plugin that gets the flag can rely on every machine having it |
 | `W2R_EVT_EXTENSIONS` 17 | `W2rEvtExtensions` | none | the map extensions in force for the next match changed (see "Map extensions in force"); `ids` are the manifests' ids |
+
+| `W2R_EVT_MAP_SECTION` 20 | `W2rEvtMapSection` | `game.sim` | draft: the game is loading a map that holds a section this plugin declared (see "Map sections") |
+| `W2R_EVT_SIM_STEP` 21 | `W2rEvtSimStep` | `game.sim` | draft: the game ran one step of the simulation (see "The game step") |
 
 `subscribe` for an event whose capability is not approved returns `W2R_E_DENIED`. New events are
 only added, with new ids.

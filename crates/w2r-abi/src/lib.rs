@@ -120,6 +120,12 @@ pub const W2R_EVT_MUSIC: W2rEventId = 18;
 /// payload W2rEvtMusic: the game is about to pick a song; `song` is the game's own. Rules set from
 /// the handler apply to this very pick.
 pub const W2R_EVT_MUSIC_ASK: W2rEventId = 19;
+/// payload W2rEvtMapSection: the game is loading a map that holds a section this plugin declared
+/// (`map_sections`). Needs `game.sim`. Call `map_load_fail` from the handler to refuse the map.
+pub const W2R_EVT_MAP_SECTION: W2rEventId = 20;
+/// payload W2rEvtSimStep: the game ran one step of the simulation (docs/abi.md, "The game step").
+/// Needs `game.sim`.
+pub const W2R_EVT_SIM_STEP: W2rEventId = 21;
 /// `W2rEvtMusic::mission` outside the campaign.
 pub const W2R_MUSIC_MISSION_NONE: u32 = 0xFFFF_FFFF;
 /// `music_set_playlist` flag: shuffle the order at each match start.
@@ -287,6 +293,41 @@ pub struct W2rEvtMusic {
     pub side: u32,
     pub mission: u32,
     pub song: W2rStr,
+}
+
+/// Payload of `W2R_EVT_MAP_SECTION` (docs/abi.md, "Map sections"). `data` is the section's body,
+/// without its 8-byte tag and length. `map` is the whole map file as the game read it, for a plugin
+/// whose section refers to the game's own (a unit by its index in `UNIT`). Both are valid only during
+/// the callback.
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct W2rEvtMapSection {
+    pub struct_size: u32,
+    /// Reserved, 0.
+    pub flags: u32,
+    pub tag: [u8; 4],
+    /// The file's `VER` value.
+    pub ver: u32,
+    pub data: *const u8,
+    pub len: u32,
+    pub map: *const u8,
+    pub map_len: u32,
+}
+
+/// Payload of `W2R_EVT_SIM_STEP` (docs/abi.md, "The game step").
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct W2rEvtSimStep {
+    pub struct_size: u32,
+    /// Steps of this match so far, this one included: 1 for the first.
+    pub step: u32,
+    /// The game's own cycle counter after this step.
+    pub cycle: u32,
+    /// Reserved, 0.
+    pub flags: u32,
+    /// The local player's number, 0 to 7. For display only: deciding game state by it breaks sync.
+    pub local_player: u8,
+    pub reserved: [u8; 3],
 }
 
 /// Payload of `W2R_EVT_EXTENSIONS`: the ids (the manifest's `id`) of the map extensions in force for
@@ -1210,6 +1251,43 @@ pub struct W2rHost {
         cap: u32,
         len_out: *mut u32,
     ) -> W2rStatus,
+
+    // Appended after `music_files` (ABI 1.11.0): check `struct_size >= W2R_HOST_MAP_SECTIONS_SIZE`.
+    /// Refuses the map being loaded. Only from a `W2R_EVT_MAP_SECTION` handler (`W2R_E_STATE`
+    /// elsewhere); needs `game.sim`. `code` is 1 to 32 bytes of `a-z 0-9 _` (`bad_version`), `detail`
+    /// at most 256 bytes of text for the log and the player (a JSON pointer, a sentence).
+    pub map_load_fail: unsafe extern "C" fn(token: *mut c_void, code: W2rStr, detail: W2rStr) -> W2rStatus,
+
+    // Appended after `map_load_fail` (ABI 1.11.0): check `struct_size >= W2R_HOST_BRIEFING_SIZE`.
+    /// Shows a briefing over the single-player match being played (or about to start) and pauses
+    /// the game until the player presses Continue. `title` is 0 to `W2R_MAX_BRIEFING_TITLE` bytes and
+    /// `text` 1 to `W2R_MAX_BRIEFING_TEXT` bytes of printable ASCII (the text also newlines);
+    /// `background` is one of the `W2R_BRIEFING_*` values. Needs `game.sim`. In a networked match, or
+    /// while a recording plays, it does nothing and returns `W2R_OK`, so a plugin's game state is the
+    /// same everywhere. Up to four wait their turn; `W2R_E_LIMIT` for a fifth. `W2R_E_INVALID` for text
+    /// outside the limits.
+    pub briefing_show: unsafe extern "C" fn(token: *mut c_void, title: W2rStr, text: W2rStr, background: u32) -> W2rStatus,
+    /// Names the map to start after the single-player match in progress is won: a file name
+    /// (`W2R_MAX_SCENARIO_FILE` bytes at most, no path separators, ending in `.pud`) in the folder
+    /// of the current map. The last one set before the victory wins; an empty name takes it back.
+    /// After the victory screen the host starts that map as a new match with the same setup (races,
+    /// opponents and options); when the file is missing the game returns to the menu. Needs
+    /// `game.sim`. In a networked match it does nothing and returns `W2R_OK`.
+    pub next_scenario_set: unsafe extern "C" fn(token: *mut c_void, file: W2rStr) -> W2rStatus,
+    /// Gives the next `briefing_show` of this plugin an objectives list: 0 to `W2R_MAX_BRIEFING_OBJECTIVES`
+    /// lines separated by `\n`, each 1 to `W2R_MAX_BRIEFING_OBJECTIVE` bytes of printable ASCII, shown
+    /// as a list beside the text. The list belongs to the one briefing that follows and is then forgotten;
+    /// an empty string takes it back. Needs `game.sim`. `W2R_E_INVALID` outside the limits.
+    pub briefing_objectives_set: unsafe extern "C" fn(token: *mut c_void, objectives: W2rStr) -> W2rStatus,
+    // Appended after `briefing_objectives_set` (ABI 1.11.0): check `struct_size >= W2R_HOST_CUES_SIZE`.
+    /// Marks a tile on the minimap and on the map for the local player only (the same mark a teammate's
+    /// ping makes, nothing is sent): `x` and `y` are tile numbers, 0 to 127. Needs `game.sim`. Does nothing,
+    /// returning `W2R_OK`, outside a match, for an observer, or with pings switched off. `W2R_E_INVALID` off the map.
+    pub minimap_ping: unsafe extern "C" fn(token: *mut c_void, x: u32, y: u32) -> W2rStatus,
+    /// Plays a sound for the local player only: `alert`, `chime` or `blip` (the mod's own tones), or a
+    /// `.wav` file under the game's `Data` folder (a relative path of at most 64 bytes, no `..`, drive or
+    /// leading slash). Needs `game.sim`. A missing file is `W2R_E_NOT_FOUND`, a bad name `W2R_E_INVALID`.
+    pub sound_play: unsafe extern "C" fn(token: *mut c_void, name: W2rStr) -> W2rStatus,
 }
 
 /// `W2rCardBadge`: one label on one command button.
@@ -1718,7 +1796,29 @@ pub const W2R_HOST_EXTENSION_SIZE: u32 =
 pub const W2R_HOST_MUSIC_SIZE: u32 =
     (core::mem::offset_of!(W2rHost, music_now) + core::mem::size_of::<usize>()) as u32;
 /// `struct_size` of a host that also has `music_register_song` and `music_files`.
-pub const W2R_HOST_MUSIC_FILES_SIZE: u32 = core::mem::size_of::<W2rHost>() as u32;
+pub const W2R_HOST_MUSIC_FILES_SIZE: u32 =
+    (core::mem::offset_of!(W2rHost, music_files) + core::mem::size_of::<usize>()) as u32;
+/// `struct_size` of a host that also has `map_load_fail` and sends `W2R_EVT_MAP_SECTION`.
+pub const W2R_HOST_MAP_SECTIONS_SIZE: u32 =
+    (core::mem::offset_of!(W2rHost, map_load_fail) + core::mem::size_of::<usize>()) as u32;
+/// `struct_size` of a host that also has `briefing_show`, `next_scenario_set` and `briefing_objectives_set`.
+pub const W2R_HOST_BRIEFING_SIZE: u32 =
+    (core::mem::offset_of!(W2rHost, briefing_objectives_set) + core::mem::size_of::<usize>()) as u32;
+/// `struct_size` of a host that also has `minimap_ping` and `sound_play`.
+pub const W2R_HOST_CUES_SIZE: u32 = core::mem::size_of::<W2rHost>() as u32;
+
+/// `background` of `briefing_show`: the campaign briefing backgrounds.
+pub const W2R_BRIEFING_HUMAN: u32 = 0;
+pub const W2R_BRIEFING_ORC: u32 = 1;
+pub const W2R_BRIEFING_HUMAN_EXPANSION: u32 = 2;
+pub const W2R_BRIEFING_ORC_EXPANSION: u32 = 3;
+/// The longest briefing title and text, and the longest `next_scenario_set` file name.
+pub const W2R_MAX_BRIEFING_TITLE: u32 = 64;
+pub const W2R_MAX_BRIEFING_TEXT: u32 = 2000;
+/// The most objectives a briefing lists, and the longest one.
+pub const W2R_MAX_BRIEFING_OBJECTIVES: u32 = 8;
+pub const W2R_MAX_BRIEFING_OBJECTIVE: u32 = 120;
+pub const W2R_MAX_SCENARIO_FILE: u32 = 64;
 
 // Mirrors tests/abi_layout.c. Keep both in sync.
 const _: () = {
@@ -1762,7 +1862,7 @@ mod tests {
         assert_eq!(W2R_UI_COLOR_EDIT_SIZE, 36);
         assert_eq!(W2R_UI_COMBO_SIZE, 40);
         assert_eq!(W2R_UI_BUTTON_ROW_SIZE, 44);
-        assert_eq!(size_of::<W2rHost>(), 244);
+        assert_eq!(size_of::<W2rHost>(), 276);
         assert_eq!(W2R_HOST_MAP_PATH_SIZE, 208);
         assert_eq!(W2R_HOST_OVERLAY_DRAW_SIZE, 212);
         assert_eq!(W2R_HOST_CARD_BADGE_SIZE, 224);
@@ -1806,7 +1906,7 @@ mod tests {
         assert_eq!(size_of::<W2rPlugin>(), 40);
         assert_eq!(size_of::<W2rUi>(), 88);
         assert_eq!(W2R_UI_TEXT_EDIT_SIZE, 64);
-        assert_eq!(size_of::<W2rHost>(), 496);
+        assert_eq!(size_of::<W2rHost>(), 544);
         assert_eq!(size_of::<W2rCardBadge>(), 32);
         assert_eq!(size_of::<W2rOverlay>(), 80);
         assert_eq!(W2R_HOST_MAP_FOLDER_SIZE, 192);

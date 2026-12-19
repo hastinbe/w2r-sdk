@@ -6,7 +6,7 @@ use crate::json::{self, Value};
 use crate::semver::{Version, VersionReq};
 
 pub const MAX_BYTES: usize = 64 * 1024;
-pub const CAPABILITIES: [&str; 7] = [
+pub const CAPABILITIES: [&str; 8] = [
     "game.read",
     "chat.read",
     "chat.write",
@@ -14,7 +14,14 @@ pub const CAPABILITIES: [&str; 7] = [
     "hooks.raw",
     "game.control",
     "net.http",
+    "game.sim",
 ];
+/// The PUD section tags the game reads itself; a plugin cannot claim one (`map_sections`).
+pub const GAME_MAP_TAGS: [&str; 21] = [
+    "TYPE", "VER ", "DESC", "OWNR", "ERA ", "ERAX", "DIM ", "UDTA", "ALOW", "UGRD", "SIDE", "SGLD", "SLBR", "SOIL", "AIPL", "SIGN", "MTXM", "SQM ", "OILM", "REGM", "UNIT",
+];
+/// The largest `max_bytes` of a `map_sections` entry.
+pub const MAX_MAP_SECTION_BYTES: u32 = 4 * 1024 * 1024;
 const FIELDS: [&str; 12] = [
     "schema",
     "id",
@@ -30,7 +37,7 @@ const FIELDS: [&str; 12] = [
     "dependencies",
 ];
 /// Allowed but not required (docs/manifest.md).
-const OPTIONAL_FIELDS: [&str; 3] = ["replaces", "net_hosts", "min_core"];
+const OPTIONAL_FIELDS: [&str; 4] = ["replaces", "net_hosts", "min_core", "map_sections"];
 
 /// A reason code from docs/manifest.md, or `"ok"`.
 pub type Reason = &'static str;
@@ -102,6 +109,16 @@ impl BuildRange {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MapSection {
+    /// The PUD section tag the plugin reads.
+    pub tag: [u8; 4],
+    /// The `VER` value that marks a map as needing the plugin.
+    pub ver: u16,
+    /// The largest section the host hands over.
+    pub max_bytes: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Dependency {
     pub id: String,
     pub version_req: VersionReq,
@@ -128,6 +145,8 @@ pub struct Manifest {
     pub net_hosts: Vec<String>,
     /// The oldest W2R Mod Loader core this plugin runs on (`min_core`; `None` when absent).
     pub min_core: Option<Version>,
+    /// The map sections a plugin with `game.sim` reads (`map_sections`; empty when absent).
+    pub map_sections: Vec<MapSection>,
 }
 
 impl Manifest {
@@ -328,6 +347,42 @@ fn net_hosts(doc: &Value, capabilities: &[String]) -> Result<Vec<String>, Reason
     Ok(out)
 }
 
+/// The optional `map_sections` list: 1 to 4 `{tag, ver, max_bytes}` objects with distinct tags,
+/// and only with `game.sim`: `bad_map_sections` for any mismatch, `bad_type` when it is not a list.
+fn map_sections(doc: &Value, capabilities: &[String]) -> Result<Vec<MapSection>, Reason> {
+    const BAD: Reason = "bad_map_sections";
+    let Some(v) = doc.get("map_sections") else {
+        return Ok(Vec::new());
+    };
+    let items = v.as_array().ok_or("bad_type")?;
+    if !capabilities.iter().any(|c| c == "game.sim") || items.is_empty() || items.len() > 4 {
+        return Err(BAD);
+    }
+    let int = |item: &Value, key: &str, min: u64, max: u64| {
+        item.get(key)
+            .and_then(Value::as_number)
+            .and_then(|n| n.as_u64())
+            .filter(|n| (min..=max).contains(n))
+            .ok_or(BAD)
+    };
+    let mut out: Vec<MapSection> = Vec::new();
+    for item in items {
+        if item.as_object().is_none_or(|pairs| pairs.len() != 3) {
+            return Err(BAD);
+        }
+        let text = item.get("tag").and_then(Value::as_str).ok_or(BAD)?;
+        let tag: [u8; 4] = text.as_bytes().try_into().map_err(|_| BAD)?;
+        let allowed = |b: &u8| b.is_ascii_uppercase() || b.is_ascii_digit() || *b == b' ';
+        if tag[0] == b' ' || !tag.iter().all(allowed) || GAME_MAP_TAGS.contains(&text) || out.iter().any(|s| s.tag == tag) {
+            return Err(BAD);
+        }
+        let ver = int(item, "ver", 20, 255)? as u16;
+        let max_bytes = int(item, "max_bytes", 1, MAX_MAP_SECTION_BYTES as u64)? as u32;
+        out.push(MapSection { tag, ver, max_bytes });
+    }
+    Ok(out)
+}
+
 /// Validates raw `plugin.json` bytes. `Err` carries the reason code.
 pub fn validate(raw: &[u8]) -> Result<Manifest, Reason> {
     if raw.len() > MAX_BYTES {
@@ -382,6 +437,9 @@ pub fn validate(raw: &[u8]) -> Result<Manifest, Reason> {
     {
         return Err("bad_script");
     }
+    if !affects_simulation && capabilities.iter().any(|c| c == "game.sim") {
+        return Err("bad_sim");
+    }
     let dependencies = dependencies(field("dependencies"), &id)?;
     let replaces = match doc.get("replaces") {
         Some(v) => replaces(v, &id, &dependencies)?,
@@ -389,6 +447,7 @@ pub fn validate(raw: &[u8]) -> Result<Manifest, Reason> {
     };
     let net_hosts = net_hosts(&doc, &capabilities)?;
     let min_core = min_core(&doc)?;
+    let map_sections = map_sections(&doc, &capabilities)?;
 
     Ok(Manifest {
         id,
@@ -406,6 +465,7 @@ pub fn validate(raw: &[u8]) -> Result<Manifest, Reason> {
         replaces,
         net_hosts,
         min_core,
+        map_sections,
     })
 }
 
@@ -463,6 +523,7 @@ mod tests {
         assert!(m.affects_simulation);
         assert_eq!(m.capabilities, CAPABILITIES);
         assert_eq!(m.net_hosts, vec!["api.example.com".to_owned()]);
+        assert_eq!(m.map_sections, vec![MapSection { tag: *b"TRIG", ver: 20, max_bytes: 1_048_588 }]);
         assert_eq!(m.game_builds.len(), 2);
         assert!(m.supports_build(Build::parse("1.0.2.2818").unwrap()));
         assert!(m.supports_build(Build::parse("1.0.3.0").unwrap()));
