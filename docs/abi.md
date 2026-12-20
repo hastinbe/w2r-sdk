@@ -477,7 +477,13 @@ context, with the context, the local player's `side`, the campaign `mission` ind
 Beyond the Dark Portal, `W2R_MUSIC_MISSION_NONE` elsewhere) and `song`, the game's own choice. Calling
 `music_set_context` or `music_set_playlist` from the handler applies to that very pick, so a plugin can
 choose a song per mission or per map. `W2R_EVT_MUSIC` (18, same payload) is sent after the pick, with
-`song` the song now playing.
+`song` the song now playing, and again each time the song of a match changes (the game moves on to its
+next song, or the next one of your playlist starts). The ask is sent once per context start, so once per
+match, and its `song` is what the game will really play: in the Tides of Darkness campaign (missions 0 to
+27) the game itself skips the first song of each race, so `human1` and `orc1` never play there, and a
+mission starts at a fixed place in the ring that depends on the mission number. Beyond the Dark Portal,
+custom and networked games play all six. Song ids always match the game's file numbers (`orcN` is
+`ORCN`).
 
 ## Create screen
 
