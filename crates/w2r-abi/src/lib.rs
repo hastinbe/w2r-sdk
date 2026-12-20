@@ -1288,6 +1288,15 @@ pub struct W2rHost {
     /// `.wav` file under the game's `Data` folder (a relative path of at most 64 bytes, no `..`, drive or
     /// leading slash). Needs `game.sim`. A missing file is `W2R_E_NOT_FOUND`, a bad name `W2R_E_INVALID`.
     pub sound_play: unsafe extern "C" fn(token: *mut c_void, name: W2rStr) -> W2rStatus,
+    // Appended after `sound_play` (ABI 1.12.0): check `struct_size >= W2R_HOST_OBJECTIVES_SIZE`.
+    /// Sets the match's objectives list: 0 to 8 lines separated by `\n`, each 1 to 120 bytes of printable
+    /// ASCII. The game's Objectives dialog and the list at the top left of the screen show these lines in
+    /// place of "Destroy your enemies", from the next frame, and show the new lines whenever the call is
+    /// made again. An empty string takes the list back. Needs `game.sim`. It acts on this player's copy only
+    /// and sends nothing, so a plugin that runs in step on every copy calls it on every copy. Outside a
+    /// match, or in a campaign mission, it is remembered and does nothing until a custom or networked match.
+    /// `W2R_E_INVALID` for a list that does not fit.
+    pub objectives_set: unsafe extern "C" fn(token: *mut c_void, objectives: W2rStr) -> W2rStatus,
 }
 
 /// `W2rCardBadge`: one label on one command button.
@@ -1805,7 +1814,10 @@ pub const W2R_HOST_MAP_SECTIONS_SIZE: u32 =
 pub const W2R_HOST_BRIEFING_SIZE: u32 =
     (core::mem::offset_of!(W2rHost, briefing_objectives_set) + core::mem::size_of::<usize>()) as u32;
 /// `struct_size` of a host that also has `minimap_ping` and `sound_play`.
-pub const W2R_HOST_CUES_SIZE: u32 = core::mem::size_of::<W2rHost>() as u32;
+pub const W2R_HOST_CUES_SIZE: u32 =
+    (core::mem::offset_of!(W2rHost, sound_play) + core::mem::size_of::<usize>()) as u32;
+/// `struct_size` of a host that also has `objectives_set`.
+pub const W2R_HOST_OBJECTIVES_SIZE: u32 = core::mem::size_of::<W2rHost>() as u32;
 
 /// `background` of `briefing_show`: the campaign briefing backgrounds.
 pub const W2R_BRIEFING_HUMAN: u32 = 0;

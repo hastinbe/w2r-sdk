@@ -886,6 +886,11 @@ typedef struct W2rHost {
        Data folder (relative path, at most 64 bytes, no .., drive or leading slash); needs game.sim.
        W2R_E_NOT_FOUND for a missing file, W2R_E_INVALID for a bad name. */
     W2rStatus (W2R_CALL *sound_play)(void *token, W2rStr name);
+    /* Appended after sound_play (ABI 1.12.0): host->struct_size >= W2R_HOST_OBJECTIVES_SIZE.
+       Sets the match's objectives list: 0 to 8 lines separated by \n, each 1 to 120 bytes of printable ASCII.
+       The Objectives dialog and the list at the top left show them instead of "Destroy your enemies"; an
+       empty string takes them back. Local copy only; needs game.sim. W2R_E_INVALID for a list that does not fit. */
+    W2rStatus (W2R_CALL *objectives_set)(void *token, W2rStr objectives);
 } W2rHost;
 
 #define W2R_BRIEFING_HUMAN 0
@@ -919,7 +924,8 @@ typedef struct W2rHost {
 #define W2R_HOST_MUSIC_FILES_SIZE ((uint32_t)(offsetof(W2rHost, music_files) + sizeof(void *)))
 #define W2R_HOST_MAP_SECTIONS_SIZE (offsetof(W2rHost, map_load_fail) + sizeof(void *))
 #define W2R_HOST_BRIEFING_SIZE ((uint32_t)(offsetof(W2rHost, briefing_objectives_set) + sizeof(void *)))
-#define W2R_HOST_CUES_SIZE ((uint32_t)sizeof(W2rHost))
+#define W2R_HOST_CUES_SIZE ((uint32_t)(offsetof(W2rHost, sound_play) + sizeof(void *)))
+#define W2R_HOST_OBJECTIVES_SIZE ((uint32_t)sizeof(W2rHost))
 
 /* ---- plugin table: returned by the plugin ---------------------------------------------- */
 typedef struct W2rPlugin {

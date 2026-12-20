@@ -386,6 +386,18 @@ switched off; a tile off the map is `W2R_E_INVALID`.
 folder, named by a relative path of at most 64 bytes with no `..`, drive letter or leading slash. A missing
 file is `W2R_E_NOT_FOUND`, a bad name `W2R_E_INVALID`. The sound plays once, in the background.
 
+### The match's objectives
+
+**Draft (ABI 1.12.0, not released).**
+
+```c
+W2rStatus objectives_set(void *token, W2rStr objectives);
+```
+
+Appended after `sound_play` (`host->struct_size >= W2R_HOST_OBJECTIVES_SIZE`); needs `game.sim`.
+
+`objectives_set` sets the objectives list of the match: 0 to 8 lines separated by `\n`, each 1 to 120 bytes of printable ASCII (`W2R_E_INVALID` outside that). The game's Objectives dialog (Menu, Objectives) and the list at the top left of the screen show these lines in place of "Destroy your enemies". The game builds the list every time it draws it, so a new call changes it on the next frame, and an empty string gives the game's own text back. The call acts on this player's copy only and sends nothing, so a plugin that runs in step on every copy (a trigger engine) calls it on every copy. In a campaign mission the mission's own objectives stay. The list is forgotten when the match ends.
+
 ## The game step
 
 **Draft (ABI 1.11.0, core 2.315.0, not released).** May change until the first plugin ships with it.
