@@ -1918,7 +1918,7 @@ mod tests {
         assert_eq!(size_of::<W2rPlugin>(), 40);
         assert_eq!(size_of::<W2rUi>(), 88);
         assert_eq!(W2R_UI_TEXT_EDIT_SIZE, 64);
-        assert_eq!(size_of::<W2rHost>(), 544);
+        assert_eq!(size_of::<W2rHost>(), 552);
         assert_eq!(size_of::<W2rCardBadge>(), 32);
         assert_eq!(size_of::<W2rOverlay>(), 80);
         assert_eq!(W2R_HOST_MAP_FOLDER_SIZE, 192);
