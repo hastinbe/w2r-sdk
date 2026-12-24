@@ -891,6 +891,9 @@ typedef struct W2rHost {
        The Objectives dialog and the list at the top left show them instead of "Destroy your enemies"; an
        empty string takes them back. Local copy only; needs game.sim. W2R_E_INVALID for a list that does not fit. */
     W2rStatus (W2R_CALL *objectives_set)(void *token, W2rStr objectives);
+    /* Appended after objectives_set (ABI 1.13.0): host->struct_size >= W2R_HOST_INSPECTOR_SIZE.
+     * Lines for the loader's developer inspector (see abi.md). */
+    W2rStatus (W2R_CALL *inspector_set)(void *token, W2rStr lines);
 } W2rHost;
 
 #define W2R_BRIEFING_HUMAN 0
@@ -925,7 +928,8 @@ typedef struct W2rHost {
 #define W2R_HOST_MAP_SECTIONS_SIZE (offsetof(W2rHost, map_load_fail) + sizeof(void *))
 #define W2R_HOST_BRIEFING_SIZE ((uint32_t)(offsetof(W2rHost, briefing_objectives_set) + sizeof(void *)))
 #define W2R_HOST_CUES_SIZE ((uint32_t)(offsetof(W2rHost, sound_play) + sizeof(void *)))
-#define W2R_HOST_OBJECTIVES_SIZE ((uint32_t)sizeof(W2rHost))
+#define W2R_HOST_OBJECTIVES_SIZE ((uint32_t)(offsetof(W2rHost, objectives_set) + sizeof(void *)))
+#define W2R_HOST_INSPECTOR_SIZE ((uint32_t)sizeof(W2rHost))
 
 /* ---- plugin table: returned by the plugin ---------------------------------------------- */
 typedef struct W2rPlugin {

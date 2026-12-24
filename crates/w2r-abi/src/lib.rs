@@ -1297,6 +1297,11 @@ pub struct W2rHost {
     /// match, or in a campaign mission, it is remembered and does nothing until a custom or networked match.
     /// `W2R_E_INVALID` for a list that does not fit.
     pub objectives_set: unsafe extern "C" fn(token: *mut c_void, objectives: W2rStr) -> W2rStatus,
+    // Appended after `objectives_set` (ABI 1.13.0): check `struct_size >= W2R_HOST_INSPECTOR_SIZE`.
+    /// Lines for the loader's developer inspector: separated by `\n`, at most 32768 bytes in all. They
+    /// replace the ones given before; an empty string shows nothing. `W2R_E_NOT_FOUND` when developer
+    /// mode is off, so a plugin can skip building them. Needs `game.sim`. It changes nothing in the game.
+    pub inspector_set: unsafe extern "C" fn(token: *mut c_void, lines: W2rStr) -> W2rStatus,
 }
 
 /// `W2rCardBadge`: one label on one command button.
@@ -1817,7 +1822,12 @@ pub const W2R_HOST_BRIEFING_SIZE: u32 =
 pub const W2R_HOST_CUES_SIZE: u32 =
     (core::mem::offset_of!(W2rHost, sound_play) + core::mem::size_of::<usize>()) as u32;
 /// `struct_size` of a host that also has `objectives_set`.
-pub const W2R_HOST_OBJECTIVES_SIZE: u32 = core::mem::size_of::<W2rHost>() as u32;
+pub const W2R_HOST_OBJECTIVES_SIZE: u32 =
+    (core::mem::offset_of!(W2rHost, objectives_set) + core::mem::size_of::<usize>()) as u32;
+/// `struct_size` of a host that also has `inspector_set`.
+pub const W2R_HOST_INSPECTOR_SIZE: u32 = core::mem::size_of::<W2rHost>() as u32;
+/// The most bytes `inspector_set` takes.
+pub const W2R_MAX_INSPECTOR_BYTES: u32 = 32768;
 
 /// `background` of `briefing_show`: the campaign briefing backgrounds.
 pub const W2R_BRIEFING_HUMAN: u32 = 0;
@@ -1874,7 +1884,7 @@ mod tests {
         assert_eq!(W2R_UI_COLOR_EDIT_SIZE, 36);
         assert_eq!(W2R_UI_COMBO_SIZE, 40);
         assert_eq!(W2R_UI_BUTTON_ROW_SIZE, 44);
-        assert_eq!(size_of::<W2rHost>(), 276);
+        assert_eq!(size_of::<W2rHost>(), 280);
         assert_eq!(W2R_HOST_MAP_PATH_SIZE, 208);
         assert_eq!(W2R_HOST_OVERLAY_DRAW_SIZE, 212);
         assert_eq!(W2R_HOST_CARD_BADGE_SIZE, 224);
@@ -1918,7 +1928,7 @@ mod tests {
         assert_eq!(size_of::<W2rPlugin>(), 40);
         assert_eq!(size_of::<W2rUi>(), 88);
         assert_eq!(W2R_UI_TEXT_EDIT_SIZE, 64);
-        assert_eq!(size_of::<W2rHost>(), 552);
+        assert_eq!(size_of::<W2rHost>(), 560);
         assert_eq!(size_of::<W2rCardBadge>(), 32);
         assert_eq!(size_of::<W2rOverlay>(), 80);
         assert_eq!(W2R_HOST_MAP_FOLDER_SIZE, 192);

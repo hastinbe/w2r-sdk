@@ -386,6 +386,18 @@ switched off; a tile off the map is `W2R_E_INVALID`.
 folder, named by a relative path of at most 64 bytes with no `..`, drive letter or leading slash. A missing
 file is `W2R_E_NOT_FOUND`, a bad name `W2R_E_INVALID`. The sound plays once, in the background.
 
+### The developer inspector
+
+**Draft (ABI 1.13.0, not released).**
+
+```c
+W2rStatus inspector_set(void *token, W2rStr lines);
+```
+
+Shows a plugin's state to someone making a map: lines separated by `\n`, at most 32768 bytes,
+replacing the ones given before. `W2R_E_NOT_FOUND` when the loader's developer mode is off. Needs
+`game.sim`. It draws on this player's copy only and changes nothing in the game.
+
 ### The match's objectives
 
 **Draft (ABI 1.12.0, not released).**
