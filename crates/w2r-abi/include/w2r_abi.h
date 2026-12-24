@@ -894,6 +894,7 @@ typedef struct W2rHost {
     /* Appended after objectives_set (ABI 1.13.0): host->struct_size >= W2R_HOST_INSPECTOR_SIZE.
      * Lines for the loader's developer inspector (see abi.md). */
     W2rStatus (W2R_CALL *inspector_set)(void *token, W2rStr lines);
+    W2rStatus (W2R_CALL *inspector_click)(void *token, uint32_t *line, uint32_t *back);
 } W2rHost;
 
 #define W2R_BRIEFING_HUMAN 0

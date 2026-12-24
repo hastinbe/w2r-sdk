@@ -392,12 +392,16 @@ file is `W2R_E_NOT_FOUND`, a bad name `W2R_E_INVALID`. The sound plays once, in 
 
 ```c
 W2rStatus inspector_set(void *token, W2rStr lines);
+W2rStatus inspector_click(void *token, uint32_t *line, uint32_t *back);
 ```
 
 Shows a plugin's state to someone making a map: lines separated by `\n`, at most 32768 bytes,
 replacing the ones given before. `W2R_E_NOT_FOUND` while nobody is
 looking (developer mode off or the inspector closed). Needs
 `game.sim`. It draws on this player's copy only and changes nothing in the game.
+
+A line that begins with `> ` can be clicked. `inspector_click` takes the latest click: the line's number
+from 0 among the non-empty lines, and 1 in `back` with Shift held; `W2R_E_NOT_FOUND` with none waiting.
 
 ### The match's objectives
 

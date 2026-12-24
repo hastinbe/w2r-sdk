@@ -1302,6 +1302,10 @@ pub struct W2rHost {
     /// replace the ones given before; an empty string shows nothing. `W2R_E_NOT_FOUND` while nobody
     /// is looking (developer mode off or the inspector closed), so a plugin can skip building them. Needs `game.sim`. It changes nothing in the game.
     pub inspector_set: unsafe extern "C" fn(token: *mut c_void, lines: W2rStr) -> W2rStatus,
+    /// Takes the map maker's latest click on a line that began with `> ` (also ABI 1.13.0): `line`
+    /// counts from 0 through the non-empty lines given to `inspector_set`, and `back` is 1 with
+    /// Shift held. `W2R_E_NOT_FOUND` with no click waiting. Needs `game.sim`.
+    pub inspector_click: unsafe extern "C" fn(token: *mut c_void, line: *mut u32, back: *mut u32) -> W2rStatus,
 }
 
 /// `W2rCardBadge`: one label on one command button.
@@ -1884,7 +1888,7 @@ mod tests {
         assert_eq!(W2R_UI_COLOR_EDIT_SIZE, 36);
         assert_eq!(W2R_UI_COMBO_SIZE, 40);
         assert_eq!(W2R_UI_BUTTON_ROW_SIZE, 44);
-        assert_eq!(size_of::<W2rHost>(), 280);
+        assert_eq!(size_of::<W2rHost>(), 284);
         assert_eq!(W2R_HOST_MAP_PATH_SIZE, 208);
         assert_eq!(W2R_HOST_OVERLAY_DRAW_SIZE, 212);
         assert_eq!(W2R_HOST_CARD_BADGE_SIZE, 224);
@@ -1928,7 +1932,7 @@ mod tests {
         assert_eq!(size_of::<W2rPlugin>(), 40);
         assert_eq!(size_of::<W2rUi>(), 88);
         assert_eq!(W2R_UI_TEXT_EDIT_SIZE, 64);
-        assert_eq!(size_of::<W2rHost>(), 560);
+        assert_eq!(size_of::<W2rHost>(), 568);
         assert_eq!(size_of::<W2rCardBadge>(), 32);
         assert_eq!(size_of::<W2rOverlay>(), 80);
         assert_eq!(W2R_HOST_MAP_FOLDER_SIZE, 192);
