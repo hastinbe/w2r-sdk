@@ -99,7 +99,8 @@ enum {
     W2R_EVT_MUSIC = 18,         /* payload W2rEvtMusic; the music context or the song playing changed */
     W2R_EVT_MUSIC_ASK = 19,     /* payload W2rEvtMusic; the game is about to pick a song: last chance to set rules */
     W2R_EVT_MAP_SECTION = 20,   /* payload W2rEvtMapSection; needs game.sim; a map with a section this plugin declared is loading */
-    W2R_EVT_SIM_STEP = 21       /* payload W2rEvtSimStep; needs game.sim; the game ran one step of the simulation */
+    W2R_EVT_SIM_STEP = 21,      /* payload W2rEvtSimStep; needs game.sim; the game ran one step of the simulation */
+    W2R_EVT_TAB = 22            /* payload W2rEvtTab; needs ui.tabs; one of this plugin's tabs was shown or left */
 };
 
 typedef struct W2rEvent {
@@ -190,6 +191,15 @@ typedef struct W2rEvtSimStep {
     uint8_t local_player;   /* 0 to 7; for display only */
     uint8_t reserved[3];
 } W2rEvtSimStep;
+
+/* Payload of W2R_EVT_TAB (draft, ABI 1.14.0): the player opened one of this plugin's tabs on the Community
+   screen (shown 1) or left it (shown 0: another tab, Back, a match starting). id is valid only during the
+   callback. */
+typedef struct W2rEvtTab {
+    uint32_t struct_size;
+    W2rStr id;
+    uint32_t shown;
+} W2rEvtTab;
 
 typedef struct W2rEvtMusic {
     uint32_t struct_size;
@@ -383,10 +393,59 @@ typedef struct W2rScreen {
     /* V3: sets the page's look (W2R_LOOK_*) for the frame calls that follow in this draw; it starts at
        W2R_LOOK_AUTO every draw. Absent on an older core (struct_size < W2R_SCREEN_V3_SIZE). */
     void (W2R_CALL *set_look)(void *ctx, uint32_t look);
+    /* V4 (draft, ABI 1.14.0): a text box over the caller's own NUL-terminated buffer of cap bytes (2 to
+       W2R_MAX_EDIT_BYTES). flags are W2R_EDIT_PASSWORD, W2R_EDIT_FOCUS, W2R_EDIT_SMALL; the result is
+       W2R_EDIT_FOCUSED, W2R_EDIT_CHANGED and W2R_EDIT_ENTER bits. 0 and nothing drawn for a bad argument.
+       Absent on an older core (struct_size < W2R_SCREEN_V4_SIZE). */
+    uint32_t (W2R_CALL *text_edit)(void *ctx, const W2rRect *r, char *buf, uint32_t cap, uint32_t flags);
 } W2rScreen;
 #define W2R_SCREEN_V1_SIZE ((uint32_t)offsetof(W2rScreen, measure))
 #define W2R_SCREEN_V2_SIZE ((uint32_t)offsetof(W2rScreen, set_look))
-#define W2R_SCREEN_V3_SIZE ((uint32_t)sizeof(W2rScreen))
+#define W2R_SCREEN_V3_SIZE ((uint32_t)offsetof(W2rScreen, text_edit))
+#define W2R_SCREEN_V4_SIZE ((uint32_t)sizeof(W2rScreen))
+#define W2R_MAX_EDIT_BYTES 256u
+#define W2R_EDIT_PASSWORD 1u /* text_edit flag: what is typed shows as stars */
+#define W2R_EDIT_FOCUS 2u    /* text_edit flag: the box takes the keyboard this frame */
+#define W2R_EDIT_SMALL 4u    /* text_edit flag: the smaller font of chat lines */
+#define W2R_EDIT_FOCUSED 1u  /* text_edit result: the box has the keyboard */
+#define W2R_EDIT_CHANGED 2u  /* text_edit result: the text changed this frame */
+#define W2R_EDIT_ENTER 4u    /* text_edit result: Enter was pressed in the box this frame */
+
+/* ---- tabs on the Community screen (draft, ABI 1.14.0; needs ui.tabs) ---------------------- */
+#define W2R_TAB_SECTION_PLUGINS 0u /* under the Plugins button of the top bar */
+#define W2R_TAB_SECTION_CHAT 1u    /* on the Chat button's second bar, after the built-in ones */
+#define W2R_TAB_MARK_NONE 0u
+#define W2R_TAB_MARK_NEW 1u     /* the dot beside the title: something new */
+#define W2R_TAB_MARK_MENTION 2u /* the dot in the colour of a whisper or mention */
+#define W2R_TAB_FIRST_FRAME 1u  /* W2rTab.flags: the first draw since the tab was shown */
+#define W2R_TAB_BLOCKED 2u      /* W2rTab.flags: a window of the host's is over the tab; the mouse reports nothing */
+#define W2R_MAX_TAB_ID 32u
+#define W2R_MAX_TAB_TITLE 24u
+#define W2R_MAX_TABS 4u /* per plugin */
+
+/* What a tab's draw callback gets, valid only during the call. screen draws in the tab's own space:
+   (0, 0) is the top left of the content area, screen->width by screen->height. */
+typedef struct W2rTab {
+    uint32_t struct_size;
+    void *user;   /* W2rTabDef.user */
+    W2rStr id;    /* W2rTabDef.id */
+    const W2rScreen *screen;
+    uint32_t flags; /* W2R_TAB_FIRST_FRAME, W2R_TAB_BLOCKED */
+    float row_height; /* the height of the screen's own text boxes, buttons and text rows: size yours from it */
+    float gap;        /* the space the screen leaves between two parts */
+} W2rTab;
+#define W2R_TAB_V1_SIZE ((uint32_t)sizeof(W2rTab))
+
+typedef struct W2rTabDef {
+    uint32_t struct_size; /* at least W2R_TAB_DEF_V1_SIZE */
+    W2rStr id;            /* 1 to 32 bytes of a-z 0-9 _ -; unique within the plugin */
+    W2rStr title;         /* 1 to 24 printable bytes; not the name of a built-in tab or bar button */
+    uint32_t section;     /* W2R_TAB_SECTION_*; one the host does not know goes under Plugins */
+    uint32_t flags;       /* 0 */
+    void (W2R_CALL *draw)(const W2rTab *tab); /* every frame the tab is showing */
+    void *user;
+} W2rTabDef;
+#define W2R_TAB_DEF_V1_SIZE ((uint32_t)sizeof(W2rTabDef))
 #define W2R_LOOK_AUTO 0u  /* the core's choice: race art in the menus and Classic, the dark window in an HD match */
 #define W2R_LOOK_SHELL 1u /* the dark War Table window with its title band, everywhere */
 
@@ -895,6 +954,13 @@ typedef struct W2rHost {
      * Lines for the loader's developer inspector (see abi.md). */
     W2rStatus (W2R_CALL *inspector_set)(void *token, W2rStr lines);
     W2rStatus (W2R_CALL *inspector_click)(void *token, uint32_t *line, uint32_t *back);
+    /* Appended after inspector_click (draft, ABI 1.14.0): host->struct_size >= W2R_HOST_TABS_SIZE.
+       Tabs on the Community screen (see abi.md, "Community tabs"); all three need ui.tabs.
+       tab_register adds a tab, or replaces the caller's tab of the same id. tab_mark sets the dot
+       beside the title (W2R_TAB_MARK_*); the host clears it when the tab is shown. */
+    W2rStatus (W2R_CALL *tab_register)(void *token, const W2rTabDef *def);
+    W2rStatus (W2R_CALL *tab_unregister)(void *token, W2rStr id);
+    W2rStatus (W2R_CALL *tab_mark)(void *token, W2rStr id, uint32_t mark);
 } W2rHost;
 
 #define W2R_BRIEFING_HUMAN 0
@@ -930,7 +996,8 @@ typedef struct W2rHost {
 #define W2R_HOST_BRIEFING_SIZE ((uint32_t)(offsetof(W2rHost, briefing_objectives_set) + sizeof(void *)))
 #define W2R_HOST_CUES_SIZE ((uint32_t)(offsetof(W2rHost, sound_play) + sizeof(void *)))
 #define W2R_HOST_OBJECTIVES_SIZE ((uint32_t)(offsetof(W2rHost, objectives_set) + sizeof(void *)))
-#define W2R_HOST_INSPECTOR_SIZE ((uint32_t)sizeof(W2rHost))
+#define W2R_HOST_INSPECTOR_SIZE ((uint32_t)(offsetof(W2rHost, inspector_click) + sizeof(void *)))
+#define W2R_HOST_TABS_SIZE ((uint32_t)sizeof(W2rHost))
 
 /* ---- plugin table: returned by the plugin ---------------------------------------------- */
 typedef struct W2rPlugin {

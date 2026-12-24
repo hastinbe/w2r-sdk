@@ -9,7 +9,7 @@ FIELDS = {
     "game_builds", "capabilities", "affects_simulation", "dependencies",
 }
 OPTIONAL_FIELDS = {"replaces", "net_hosts", "min_core", "map_sections"}
-CAPABILITIES = {"game.read", "chat.read", "chat.write", "net.send", "hooks.raw", "game.control", "net.http", "game.sim"}
+CAPABILITIES = {"game.read", "chat.read", "chat.write", "net.send", "hooks.raw", "game.control", "net.http", "game.sim", "ui.tabs"}
 # The PUD section tags the game reads itself; a plugin cannot claim one.
 GAME_MAP_TAGS = {"TYPE", "VER ", "DESC", "OWNR", "ERA ", "ERAX", "DIM ", "UDTA", "ALOW", "UGRD", "SIDE", "SGLD", "SLBR", "SOIL", "AIPL", "SIGN", "MTXM", "SQM ", "OILM", "REGM", "UNIT"}
 MAP_TAG_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 "

@@ -26,7 +26,7 @@ OBJECT_CASES = [
     ("valid_minimal", "ok", mut(capabilities=[], dependencies=[], version="0.0.1", id="ab0")),
     ("valid_full", "ok", mut(
         version="2.0.0-beta.1", game_builds=["1.0.2.2818", "1.0.2.2900-1.0.3.100"],
-        capabilities=["game.read", "chat.read", "chat.write", "net.send", "hooks.raw", "game.control", "net.http", "game.sim"], net_hosts=["api.example.com"],
+        capabilities=["game.read", "chat.read", "chat.write", "net.send", "hooks.raw", "game.control", "net.http", "game.sim", "ui.tabs"], net_hosts=["api.example.com"],
         map_sections=[{"tag": "TRIG", "ver": 20, "max_bytes": 1048588}],
         affects_simulation=True, dependencies=[DEP])),
     ("schema_2", "bad_schema", mut(schema=2)),
@@ -162,6 +162,8 @@ OBJECT_CASES = [
     ("name_too_long", "too_long", mut(name="n" * 65)),
     ("description_too_long", "too_long", mut(description="d" * 257)),
     ("author_not_string", "bad_type", mut(author=7)),
+    ("ui_tabs_ok", "ok", mut(capabilities=["ui.tabs"])),
+    ("ui_tabs_in_script", "bad_script", mut(entry="main.lua", capabilities=["ui.tabs"], affects_simulation=False)),
     ("game_sim_ok", "ok", mut(capabilities=["game.sim"], affects_simulation=True)),
     ("game_sim_without_affects_simulation", "bad_sim", mut(capabilities=["game.sim"], affects_simulation=False)),
     ("game_sim_in_script", "bad_script", mut(entry="main.lua", capabilities=["game.sim"], affects_simulation=False)),

@@ -663,6 +663,67 @@ and the manager fits its layout to the 4:3 Classic view.
 The page's art (window, widgets, Classic pieces, icon sheets) is read from the game's own files the
 first time it is drawn, off the main thread; until then a call draws a plain stand-in.
 
+`text_edit(rect, buf, cap, flags)` (V4, `struct_size >= W2R_SCREEN_V4_SIZE`; **draft, ABI 1.14.0, not
+released**) draws a one-line text box over the plugin's own NUL-terminated UTF-8 buffer of `cap` bytes
+(2 to `W2R_MAX_EDIT_BYTES`, 256) and edits it in place. The buffer must stay the same one from frame to
+frame while the box is shown. Flags: `W2R_EDIT_PASSWORD` (what is typed shows as stars), `W2R_EDIT_FOCUS`
+(put the caret in it this frame; pass it for one frame, not every frame), `W2R_EDIT_SMALL` (the smaller
+body font). The result is a set of bits: `W2R_EDIT_FOCUSED` (the caret is in it), `W2R_EDIT_CHANGED` (the
+text changed this frame), `W2R_EDIT_ENTER` (Enter was pressed in it; the text is left as it is, clear the
+buffer yourself after taking the line). A bad buffer size or an unknown flag draws nothing and returns 0.
+The host never keeps or logs the text.
+
+## Community tabs
+
+**Draft (ABI 1.14.0, not released).** May change until the first plugin ships with it.
+
+A plugin with the `ui.tabs` capability can add tabs to the Community screen. The host draws the screen,
+the bars and the tab's title; the plugin draws the content area with the `W2rScreen` calls above. All
+three calls need `struct_size >= W2R_HOST_TABS_SIZE`.
+
+| Call | What it does |
+|---|---|
+| `tab_register(token, const W2rTabDef*)` | Adds a tab, or replaces this plugin's tab of the same `id` (its place and dot stay). `W2R_E_INVALID` for a bad id, title, flags or a missing `draw`; `W2R_E_CONFLICT` when another tab already has the title; `W2R_E_LIMIT` past `W2R_MAX_TABS` (4) for the plugin or 16 in all |
+| `tab_unregister(token, id)` | Removes it. `W2R_E_NOT_FOUND` when the plugin has no tab of that id |
+| `tab_mark(token, id, mark)` | The dot beside the title: `W2R_TAB_MARK_NONE`, `W2R_TAB_MARK_NEW` (something new) or `W2R_TAB_MARK_MENTION` (the player was named). The host clears it when the tab is shown, and the tab that is showing takes none |
+
+`W2rTabDef`: `struct_size` (`W2R_TAB_DEF_V1_SIZE`), `id` (1 to 32 of `a-z 0-9 _ -`, the plugin's own
+name for the tab), `title` (1 to 24 bytes, no control characters or outer spaces; a title that is a
+built-in tab's or button's name is refused), `section`, `flags` (0), `draw`, `user`.
+
+| Section | Where the tab goes |
+|---|---|
+| `W2R_TAB_SECTION_PLUGINS` (0) | Under a **Plugins** button on the top bar, which is there only while a tab is registered |
+| `W2R_TAB_SECTION_CHAT` (1) | On the Chat button's second bar, after the built-in tabs |
+
+A section this core does not know goes under Plugins. Tabs are ordered by plugin id, then as registered.
+The plugin a tab comes from is shown when the mouse is over its title.
+
+`draw(const W2rTab*)` is called on the main thread every frame the tab is showing, under the same fault
+guard as an event: a fault disables the plugin, removes its tabs and puts the player back on Global chat.
+`W2rTab` holds `user`, the tab's `id`, `screen` (a `W2rScreen` valid for this call only, `struct_size` at
+least `W2R_SCREEN_V4_SIZE`) and `flags`: `W2R_TAB_FIRST_FRAME` on the first frame since the tab was shown,
+`W2R_TAB_BLOCKED` while a window of the host's is over the tab (draw as usual; clicks and keys are not
+yours). It also holds `row_height`, the height of the screen's own text boxes, buttons and rows of text, and
+`gap`, the space the screen leaves between two parts. Size your rows from these and not from fixed
+numbers: a text box shorter than `row_height` cuts its text off.
+
+What is different from the manager's page:
+
+- (0, 0) is the top left of the content area and `width` by `height` is its size. Anything drawn outside
+  is cut off at the edge.
+- The look is the Community screen's: `W2R_FRAME_PANEL` is the screen's own panel, the window, banner and
+  title frames and `set_look` do nothing, and the body font is the screen's.
+- `wrapped` takes up to 512 bytes here.
+- `list_begin` returns 0, as on the manager's page: page a long list yourself with the wheel bits in
+  `mouse`.
+- Escape, Back and the bars are the host's. A plugin cannot open the Community screen or switch tabs.
+
+`W2R_EVT_TAB` (22, needs `ui.tabs`) tells the plugin when one of its tabs is shown or left
+(`W2rEvtTab`: `id`, `shown` 1 or 0), so it can start and stop work that only matters while the player is
+looking, such as a connection. A tab is left when the player picks another tab, leaves the screen or a
+match begins. Do not block in `draw`: do network work on a thread of your own and draw what you have.
+
 ### Testing status (2026-11-04)
 
 Checked in the game (build 1.0.2.2818, single player): the service, actions, remaps and capture;
@@ -705,6 +766,7 @@ messages per second has the excess dropped before any plugin sees them.
 
 | `W2R_EVT_MAP_SECTION` 20 | `W2rEvtMapSection` | `game.sim` | draft: the game is loading a map that holds a section this plugin declared (see "Map sections") |
 | `W2R_EVT_SIM_STEP` 21 | `W2rEvtSimStep` | `game.sim` | draft: the game ran one step of the simulation (see "The game step") |
+| `W2R_EVT_TAB` 22 | `W2rEvtTab` | `ui.tabs` | draft: one of the plugin's Community tabs was shown or left (see "Community tabs") |
 
 `subscribe` for an event whose capability is not approved returns `W2R_E_DENIED`. New events are
 only added, with new ids.

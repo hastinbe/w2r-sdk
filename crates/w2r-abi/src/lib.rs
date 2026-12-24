@@ -126,6 +126,9 @@ pub const W2R_EVT_MAP_SECTION: W2rEventId = 20;
 /// payload W2rEvtSimStep: the game ran one step of the simulation (docs/abi.md, "The game step").
 /// Needs `game.sim`.
 pub const W2R_EVT_SIM_STEP: W2rEventId = 21;
+/// payload W2rEvtTab (draft, ABI 1.14.0): one of this plugin's tabs on the Community screen was shown
+/// or left (docs/abi.md, "Community tabs"). Needs `ui.tabs`.
+pub const W2R_EVT_TAB: W2rEventId = 22;
 /// `W2rEvtMusic::mission` outside the campaign.
 pub const W2R_MUSIC_MISSION_NONE: u32 = 0xFFFF_FFFF;
 /// `music_set_playlist` flag: shuffle the order at each match start.
@@ -328,6 +331,16 @@ pub struct W2rEvtSimStep {
     /// The local player's number, 0 to 7. For display only: deciding game state by it breaks sync.
     pub local_player: u8,
     pub reserved: [u8; 3],
+}
+
+/// Payload of `W2R_EVT_TAB`: the player opened one of this plugin's tabs (`shown` 1) or left it
+/// (`shown` 0: another tab, Back, a match starting). `id` is valid only during the callback.
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct W2rEvtTab {
+    pub struct_size: u32,
+    pub id: W2rStr,
+    pub shown: u32,
 }
 
 /// Payload of `W2R_EVT_EXTENSIONS`: the ids (the manifest's `id`) of the map extensions in force for
@@ -561,12 +574,102 @@ pub struct W2rScreen {
     /// look starts at `W2R_LOOK_AUTO` every draw, so call it first. Present when `struct_size` >=
     /// `W2R_SCREEN_V3_SIZE`; on an older core the page keeps `W2R_LOOK_AUTO`.
     pub set_look: unsafe extern "C" fn(ctx: *mut c_void, look: u32),
+    /// (V4, draft, ABI 1.14.0) A text box over the caller's own NUL-terminated buffer of `cap` bytes
+    /// (2 to `W2R_MAX_EDIT_BYTES`). `flags` are `W2R_EDIT_PASSWORD`, `W2R_EDIT_FOCUS` and
+    /// `W2R_EDIT_SMALL`; the result is `W2R_EDIT_FOCUSED`, `W2R_EDIT_CHANGED` and `W2R_EDIT_ENTER`
+    /// bits. 0 and nothing drawn for a bad argument. Present when `struct_size` >=
+    /// `W2R_SCREEN_V4_SIZE`.
+    pub text_edit: unsafe extern "C" fn(
+        ctx: *mut c_void,
+        r: *const W2rRect,
+        buf: *mut u8,
+        cap: u32,
+        flags: u32,
+    ) -> u32,
 }
 /// The screen without `measure`.
 pub const W2R_SCREEN_V1_SIZE: u32 = core::mem::offset_of!(W2rScreen, measure) as u32;
 /// The screen without `set_look`.
 pub const W2R_SCREEN_V2_SIZE: u32 = core::mem::offset_of!(W2rScreen, set_look) as u32;
-pub const W2R_SCREEN_V3_SIZE: u32 = core::mem::size_of::<W2rScreen>() as u32;
+/// The screen without `text_edit`.
+pub const W2R_SCREEN_V3_SIZE: u32 = core::mem::offset_of!(W2rScreen, text_edit) as u32;
+pub const W2R_SCREEN_V4_SIZE: u32 = core::mem::size_of::<W2rScreen>() as u32;
+/// The largest buffer `W2rScreen.text_edit` takes.
+pub const W2R_MAX_EDIT_BYTES: u32 = 256;
+/// `text_edit` flag: what is typed shows as stars.
+pub const W2R_EDIT_PASSWORD: u32 = 1;
+/// `text_edit` flag: the box takes the keyboard this frame.
+pub const W2R_EDIT_FOCUS: u32 = 2;
+/// `text_edit` flag: the smaller font of chat lines.
+pub const W2R_EDIT_SMALL: u32 = 4;
+/// `text_edit` result: the box has the keyboard.
+pub const W2R_EDIT_FOCUSED: u32 = 1;
+/// `text_edit` result: the text changed this frame.
+pub const W2R_EDIT_CHANGED: u32 = 2;
+/// `text_edit` result: Enter was pressed in the box this frame.
+pub const W2R_EDIT_ENTER: u32 = 4;
+
+// ---- tabs on the Community screen (draft, ABI 1.14.0; needs `ui.tabs`) ----------------------
+/// `W2rTabDef.section`: under the Plugins button of the top bar.
+pub const W2R_TAB_SECTION_PLUGINS: u32 = 0;
+/// On the Chat button's second bar, after the built-in ones.
+pub const W2R_TAB_SECTION_CHAT: u32 = 1;
+pub const W2R_TAB_MARK_NONE: u32 = 0;
+/// `tab_mark`: the dot beside the title, something new.
+pub const W2R_TAB_MARK_NEW: u32 = 1;
+/// The dot in the colour of a whisper or mention.
+pub const W2R_TAB_MARK_MENTION: u32 = 2;
+/// `W2rTab.flags`: the first draw since the tab was shown.
+pub const W2R_TAB_FIRST_FRAME: u32 = 1;
+/// `W2rTab.flags`: a window of the host's is over the tab; the mouse reports nothing.
+pub const W2R_TAB_BLOCKED: u32 = 2;
+pub const W2R_MAX_TAB_ID: u32 = 32;
+pub const W2R_MAX_TAB_TITLE: u32 = 24;
+/// The most tabs one plugin registers.
+pub const W2R_MAX_TABS: u32 = 4;
+
+/// What a tab's draw callback gets, valid only during the call. `screen` draws in the tab's own
+/// space: (0, 0) is the top left of the content area, `screen.width` by `screen.height`.
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct W2rTab {
+    pub struct_size: u32,
+    /// `W2rTabDef.user`.
+    pub user: *mut c_void,
+    /// `W2rTabDef.id`.
+    pub id: W2rStr,
+    pub screen: *const W2rScreen,
+    /// `W2R_TAB_FIRST_FRAME`, `W2R_TAB_BLOCKED`.
+    pub flags: u32,
+    /// The height the screen's own text boxes, buttons and rows of text have, in the tab's units.
+    /// Size yours from it, not from a fixed number: a shorter text box cuts its text off.
+    pub row_height: f32,
+    /// The space the screen leaves between two parts.
+    pub gap: f32,
+}
+pub const W2R_TAB_V1_SIZE: u32 = core::mem::size_of::<W2rTab>() as u32;
+
+pub type W2rTabDrawFn = unsafe extern "C" fn(tab: *const W2rTab);
+
+/// `tab_register`: one tab on the Community screen.
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct W2rTabDef {
+    /// At least `W2R_TAB_DEF_V1_SIZE`.
+    pub struct_size: u32,
+    /// 1 to 32 bytes of `a-z 0-9 _ -`; unique within the plugin.
+    pub id: W2rStr,
+    /// 1 to 24 printable bytes; not the name of a built-in tab or bar button.
+    pub title: W2rStr,
+    /// `W2R_TAB_SECTION_*`; one the host does not know goes under Plugins.
+    pub section: u32,
+    /// 0.
+    pub flags: u32,
+    /// Called every frame the tab is showing.
+    pub draw: Option<W2rTabDrawFn>,
+    pub user: *mut c_void,
+}
+pub const W2R_TAB_DEF_V1_SIZE: u32 = core::mem::size_of::<W2rTabDef>() as u32;
 
 /// `W2rScreen.set_look`: how `W2R_FRAME_WINDOW` (the page's window) is drawn.
 /// The core's own choice: the race's art in the menus and in Classic graphics, the dark War Table
@@ -1306,6 +1409,16 @@ pub struct W2rHost {
     /// counts from 0 through the non-empty lines given to `inspector_set`, and `back` is 1 with
     /// Shift held. `W2R_E_NOT_FOUND` with no click waiting. Needs `game.sim`.
     pub inspector_click: unsafe extern "C" fn(token: *mut c_void, line: *mut u32, back: *mut u32) -> W2rStatus,
+    /// (Draft, ABI 1.14.0; `struct_size >= W2R_HOST_TABS_SIZE`.) Adds a tab to the Community screen,
+    /// or replaces the caller's tab of the same id (docs/abi.md, "Community tabs"). Needs `ui.tabs`.
+    /// `W2R_E_INVALID` for a bad definition, `W2R_E_CONFLICT` for a title another tab has,
+    /// `W2R_E_LIMIT` past `W2R_MAX_TABS`.
+    pub tab_register: unsafe extern "C" fn(token: *mut c_void, def: *const W2rTabDef) -> W2rStatus,
+    /// Removes the caller's tab `id`; `W2R_E_NOT_FOUND` when it has none. Needs `ui.tabs`.
+    pub tab_unregister: unsafe extern "C" fn(token: *mut c_void, id: W2rStr) -> W2rStatus,
+    /// The dot beside the tab's title (`W2R_TAB_MARK_*`). The host clears it when the tab is shown,
+    /// and ignores it while the tab is showing. Needs `ui.tabs`.
+    pub tab_mark: unsafe extern "C" fn(token: *mut c_void, id: W2rStr, mark: u32) -> W2rStatus,
 }
 
 /// `W2rCardBadge`: one label on one command button.
@@ -1829,7 +1942,10 @@ pub const W2R_HOST_CUES_SIZE: u32 =
 pub const W2R_HOST_OBJECTIVES_SIZE: u32 =
     (core::mem::offset_of!(W2rHost, objectives_set) + core::mem::size_of::<usize>()) as u32;
 /// `struct_size` of a host that also has `inspector_set`.
-pub const W2R_HOST_INSPECTOR_SIZE: u32 = core::mem::size_of::<W2rHost>() as u32;
+pub const W2R_HOST_INSPECTOR_SIZE: u32 =
+    (core::mem::offset_of!(W2rHost, inspector_click) + core::mem::size_of::<usize>()) as u32;
+/// `struct_size` of a host that also has `tab_register`, `tab_unregister` and `tab_mark`.
+pub const W2R_HOST_TABS_SIZE: u32 = core::mem::size_of::<W2rHost>() as u32;
 /// The most bytes `inspector_set` takes.
 pub const W2R_MAX_INSPECTOR_BYTES: u32 = 32768;
 
@@ -1888,7 +2004,13 @@ mod tests {
         assert_eq!(W2R_UI_COLOR_EDIT_SIZE, 36);
         assert_eq!(W2R_UI_COMBO_SIZE, 40);
         assert_eq!(W2R_UI_BUTTON_ROW_SIZE, 44);
-        assert_eq!(size_of::<W2rHost>(), 284);
+        assert_eq!(size_of::<W2rHost>(), 300);
+        assert_eq!(W2R_HOST_INSPECTOR_SIZE, 288);
+        assert_eq!(W2R_HOST_TABS_SIZE, 300);
+        assert_eq!(size_of::<W2rTab>(), 32);
+        assert_eq!(size_of::<W2rTabDef>(), 36);
+        assert_eq!(size_of::<W2rEvtTab>(), 16);
+        assert_eq!(W2R_EVT_TAB, 22);
         assert_eq!(W2R_HOST_MAP_PATH_SIZE, 208);
         assert_eq!(W2R_HOST_OVERLAY_DRAW_SIZE, 212);
         assert_eq!(W2R_HOST_CARD_BADGE_SIZE, 224);
@@ -1907,10 +2029,11 @@ mod tests {
         assert_eq!(size_of::<W2rHotkeyDef>(), 40);
         assert_eq!(size_of::<W2rHotkeyInfo>(), 64);
         assert_eq!(size_of::<W2rRemap>(), 16);
-        assert_eq!(size_of::<W2rScreen>(), 80);
+        assert_eq!(size_of::<W2rScreen>(), 84);
         assert_eq!(W2R_SCREEN_V1_SIZE, 72);
         assert_eq!(W2R_SCREEN_V2_SIZE, 76);
         assert_eq!(W2R_SCREEN_V3_SIZE, 80);
+        assert_eq!(W2R_SCREEN_V4_SIZE, 84);
         assert_eq!(size_of::<W2rOverlayItem>(), 24);
         assert_eq!(W2R_HOST_OVERLAY_SIZE, 108);
         assert_eq!(W2R_HOST_SET_CHOICES_SIZE, 112);
@@ -1932,7 +2055,11 @@ mod tests {
         assert_eq!(size_of::<W2rPlugin>(), 40);
         assert_eq!(size_of::<W2rUi>(), 88);
         assert_eq!(W2R_UI_TEXT_EDIT_SIZE, 64);
-        assert_eq!(size_of::<W2rHost>(), 568);
+        assert_eq!(size_of::<W2rHost>(), 592);
+        assert_eq!(size_of::<W2rTab>(), 56);
+        assert_eq!(size_of::<W2rTabDef>(), 64);
+        assert_eq!(size_of::<W2rEvtTab>(), 32);
+        assert_eq!(size_of::<W2rScreen>(), 152);
         assert_eq!(size_of::<W2rCardBadge>(), 32);
         assert_eq!(size_of::<W2rOverlay>(), 80);
         assert_eq!(W2R_HOST_MAP_FOLDER_SIZE, 192);

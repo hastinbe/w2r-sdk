@@ -51,7 +51,7 @@ Twelve fields are required and four are optional (`replaces`, `net_hosts`, `min_
 | `entry` | string | `[A-Za-z0-9_][A-Za-z0-9_.-]{0,59}\.(dll\|lua)`, no `..`, stem not a Windows device name; a `.lua` entry makes the plugin a script plugin, with the extra rules below | `bad_entry` |
 | `abi` | integer | 1 to 4,294,967,295; the minimum ABI version the plugin needs | `bad_abi` |
 | `game_builds` | array | 1 to 16 entries, each `a.b.c.d` or an inclusive range `a.b.c.d-w.x.y.z` | `bad_build`, `bad_type` |
-| `capabilities` | array | duplicate-free subset of `game.read`, `chat.read`, `chat.write`, `net.send`, `hooks.raw`, `game.control`, `net.http`, `game.sim` | `bad_capability`, `bad_type` |
+| `capabilities` | array | duplicate-free subset of `game.read`, `chat.read`, `chat.write`, `net.send`, `hooks.raw`, `game.control`, `net.http`, `game.sim`, `ui.tabs` | `bad_capability`, `bad_type` |
 | `affects_simulation` | boolean | must be a JSON boolean (`1` is refused) | `bad_type` |
 | `dependencies` | array | at most 16 objects, see below | `bad_dependency`, `bad_type` |
 | `replaces` | array | optional; same entries as `dependencies`, see below | `bad_replaces`, `bad_type` |
@@ -110,6 +110,8 @@ Notes:
 - **`game.sim`** (capability, **draft**) is for a plugin that changes the simulation through the host's
   services. It is valid only with `affects_simulation: true` (`bad_sim` otherwise) and never in a script
   plugin (`bad_script`).
+- **`ui.tabs`** (capability, **draft**) lets a plugin add tabs to the Community screen (abi.md,
+  "Community tabs"). Not for a script plugin (`bad_script`).
 - **`replaces`** (optional, absent means none) lists plugins this one supersedes, for a rename, a
   merge or a successor. Entries have the same shape and rules as `dependencies` (`id`,
   `version_req`, at most 16, no repeats, not the plugin's own id), and an id may not appear in both

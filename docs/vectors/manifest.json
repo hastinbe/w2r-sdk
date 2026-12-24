@@ -56,7 +56,8 @@
     "hooks.raw",
     "game.control",
     "net.http",
-    "game.sim"
+    "game.sim",
+    "ui.tabs"
    ],
    "dependencies": [
     {
@@ -3259,6 +3260,50 @@
    "version": "1.2.0"
   },
   "name": "author_not_string"
+ },
+ {
+  "expect": "ok",
+  "manifest": {
+   "abi": 1,
+   "affects_simulation": false,
+   "author": "someone",
+   "capabilities": [
+    "ui.tabs"
+   ],
+   "dependencies": [],
+   "description": "One sentence.",
+   "entry": "example_plugin.dll",
+   "game_builds": [
+    "1.0.2.2818"
+   ],
+   "id": "example-plugin",
+   "name": "Example Plugin",
+   "schema": 1,
+   "version": "1.2.0"
+  },
+  "name": "ui_tabs_ok"
+ },
+ {
+  "expect": "bad_script",
+  "manifest": {
+   "abi": 1,
+   "affects_simulation": false,
+   "author": "someone",
+   "capabilities": [
+    "ui.tabs"
+   ],
+   "dependencies": [],
+   "description": "One sentence.",
+   "entry": "main.lua",
+   "game_builds": [
+    "1.0.2.2818"
+   ],
+   "id": "example-plugin",
+   "name": "Example Plugin",
+   "schema": 1,
+   "version": "1.2.0"
+  },
+  "name": "ui_tabs_in_script"
  },
  {
   "expect": "ok",

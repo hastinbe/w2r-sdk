@@ -6,7 +6,7 @@ use crate::json::{self, Value};
 use crate::semver::{Version, VersionReq};
 
 pub const MAX_BYTES: usize = 64 * 1024;
-pub const CAPABILITIES: [&str; 8] = [
+pub const CAPABILITIES: [&str; 9] = [
     "game.read",
     "chat.read",
     "chat.write",
@@ -15,6 +15,7 @@ pub const CAPABILITIES: [&str; 8] = [
     "game.control",
     "net.http",
     "game.sim",
+    "ui.tabs",
 ];
 /// The PUD section tags the game reads itself; a plugin cannot claim one (`map_sections`).
 pub const GAME_MAP_TAGS: [&str; 21] = [
