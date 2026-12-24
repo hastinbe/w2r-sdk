@@ -1299,8 +1299,8 @@ pub struct W2rHost {
     pub objectives_set: unsafe extern "C" fn(token: *mut c_void, objectives: W2rStr) -> W2rStatus,
     // Appended after `objectives_set` (ABI 1.13.0): check `struct_size >= W2R_HOST_INSPECTOR_SIZE`.
     /// Lines for the loader's developer inspector: separated by `\n`, at most 32768 bytes in all. They
-    /// replace the ones given before; an empty string shows nothing. `W2R_E_NOT_FOUND` when developer
-    /// mode is off, so a plugin can skip building them. Needs `game.sim`. It changes nothing in the game.
+    /// replace the ones given before; an empty string shows nothing. `W2R_E_NOT_FOUND` while nobody
+    /// is looking (developer mode off or the inspector closed), so a plugin can skip building them. Needs `game.sim`. It changes nothing in the game.
     pub inspector_set: unsafe extern "C" fn(token: *mut c_void, lines: W2rStr) -> W2rStatus,
 }
 

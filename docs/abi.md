@@ -395,7 +395,8 @@ W2rStatus inspector_set(void *token, W2rStr lines);
 ```
 
 Shows a plugin's state to someone making a map: lines separated by `\n`, at most 32768 bytes,
-replacing the ones given before. `W2R_E_NOT_FOUND` when the loader's developer mode is off. Needs
+replacing the ones given before. `W2R_E_NOT_FOUND` while nobody is
+looking (developer mode off or the inspector closed). Needs
 `game.sim`. It draws on this player's copy only and changes nothing in the game.
 
 ### The match's objectives
