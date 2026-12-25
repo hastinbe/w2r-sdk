@@ -685,7 +685,7 @@ three calls need `struct_size >= W2R_HOST_TABS_SIZE`.
 |---|---|
 | `tab_register(token, const W2rTabDef*)` | Adds a tab, or replaces this plugin's tab of the same `id` (its place and dot stay). `W2R_E_INVALID` for a bad id, title, flags or a missing `draw`; `W2R_E_CONFLICT` when another tab already has the title; `W2R_E_LIMIT` past `W2R_MAX_TABS` (4) for the plugin or 16 in all |
 | `tab_unregister(token, id)` | Removes it. `W2R_E_NOT_FOUND` when the plugin has no tab of that id |
-| `tab_mark(token, id, mark)` | The dot beside the title: `W2R_TAB_MARK_NONE`, `W2R_TAB_MARK_NEW` (something new) or `W2R_TAB_MARK_MENTION` (the player was named). The host clears it when the tab is shown, and the tab that is showing takes none |
+| `tab_mark(token, id, mark)` | The dot beside the title: `W2R_TAB_MARK_NONE`, `W2R_TAB_MARK_NEW` (something new) or `W2R_TAB_MARK_MENTION` (the player was named). The host clears it when the tab is shown, and the tab that is showing takes none. This is the one host call that may also be made from a thread of the plugin's own (a connection has a new line); end such threads in `on_unload` |
 
 `W2rTabDef`: `struct_size` (`W2R_TAB_DEF_V1_SIZE`), `id` (1 to 32 of `a-z 0-9 _ -`, the plugin's own
 name for the tab), `title` (1 to 24 bytes, no control characters or outer spaces; a title that is a
